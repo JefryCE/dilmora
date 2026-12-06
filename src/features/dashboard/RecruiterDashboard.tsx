@@ -15,7 +15,12 @@ import {
   Sparkles,
   X,
   BarChart3,
-  Activity
+  Activity,
+  Download,
+  Printer,
+  RefreshCw,
+  MapPin,
+  ArrowUpDown
 } from 'lucide-react';
 import {
   AmbientLightSectionBg,
@@ -36,10 +41,15 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  // Controles UX de escaneo rápido (Filtros + Búsqueda)
-  const [bandFilter, setBandFilter] = useState<'ALL' | 'HIGH' | 'DISCREPANCY'>('ALL');
+  // Controles UX de escaneo rápido (Filtros Avanzados + Búsqueda + Ordenamiento)
+  const [activeTab, setActiveTab] = useState<'ALL' | 'VACANCIES' | 'AUDIT'>('ALL');
+  const [bandFilter, setBandFilter] = useState<'ALL' | 'HIGH' | 'MEDIUM' | 'DISCREPANCY'>('ALL');
   const [vacancyFilter, setVacancyFilter] = useState<string>('ALL');
+  const [branchFilter, setBranchFilter] = useState<string>('ALL');
+  const [decisionFilter, setDecisionFilter] = useState<string>('ALL');
+  const [sortBy, setSortBy] = useState<'RECENT' | 'SCORE_DESC' | 'SCORE_ASC' | 'NAME_ASC'>('RECENT');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [lastSync, setLastSync] = useState<string>(() => new Date().toLocaleTimeString());
   const [toastMsg, setToastMsg] = useState<string>('');
   const [posterVacancy, setPosterVacancy] = useState<any | null>(null);
 
@@ -73,6 +83,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
       if (!expandedId && cRes.candidates.length > 0) {
         setExpandedId(cRes.candidates[0].assessmentId);
       }
+      setLastSync(new Date().toLocaleTimeString());
     }
   };
 
@@ -80,20 +91,157 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
     loadAll();
   }, []);
 
+  const uniqueBranches = useMemo(() => {
+    const set = new Set<string>();
+    candidates.forEach((c) => {
+      if (c.assignedBranch) set.add(c.assignedBranch);
+    });
+    return Array.from(set);
+  }, [candidates]);
+
+  const branchDistribution = useMemo(() => {
+    const counts = new Map<string, number>();
+    candidates.forEach((c) => {
+      const key = c.assignedBranch || 'Sin sede';
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    return Array.from(counts.entries())
+      .map(([branch, count]) => ({ branch, count }))
+      .sort((a, b) => b.count - a.count);
+  }, [candidates]);
+
   const filteredCandidates = useMemo(() => {
-    return candidates.filter((c) => {
+    const list = candidates.filter((c) => {
       if (bandFilter === 'HIGH' && c.fitBand !== 'HIGH') return false;
+      if (bandFilter === 'MEDIUM' && c.fitBand !== 'MEDIUM') return false;
       if (bandFilter === 'DISCREPANCY' && !c.discrepancyFlag) return false;
       if (vacancyFilter !== 'ALL' && c.vacancyCode !== vacancyFilter) return false;
+      if (branchFilter !== 'ALL' && c.assignedBranch !== branchFilter) return false;
+      if (decisionFilter !== 'ALL' && c.humanDecision !== decisionFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchName = String(c.fullName || '').toLowerCase().includes(q);
         const matchBranch = String(c.assignedBranch || '').toLowerCase().includes(q);
-        if (!matchName && !matchBranch) return false;
+        const matchVacancy = String(c.vacancyCode || '').toLowerCase().includes(q);
+        if (!matchName && !matchBranch && !matchVacancy) return false;
       }
       return true;
     });
-  }, [candidates, bandFilter, vacancyFilter, searchQuery]);
+
+    const sorted = [...list];
+    if (sortBy === 'SCORE_DESC') sorted.sort((a, b) => b.overallFitScore - a.overallFitScore);
+    if (sortBy === 'SCORE_ASC') sorted.sort((a, b) => a.overallFitScore - b.overallFitScore);
+    if (sortBy === 'NAME_ASC') sorted.sort((a, b) => String(a.fullName).localeCompare(String(b.fullName)));
+    return sorted;
+  }, [candidates, bandFilter, vacancyFilter, branchFilter, decisionFilter, sortBy, searchQuery]);
+
+  const handleExportCsv = () => {
+    const headers = [
+      'Candidato',
+      'Vacante',
+      'Sede Cercana',
+      'Canal',
+      'Fit Global',
+      'Banda',
+      'Normas',
+      'Exactitud',
+      'Hora Punta',
+      'Comunicacion BARS',
+      'Decision RR.HH.',
+      'Justificacion Humana',
+      'Hash Integridad'
+    ];
+    const escapeCsv = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const rows = filteredCandidates.map((c) => [
+      c.fullName,
+      c.vacancyCode,
+      c.assignedBranch,
+      c.sourceUtm,
+      c.overallFitScore,
+      c.fitBand,
+      c.conscientiousnessScore,
+      c.attentionScore,
+      c.pressureScore,
+      c.barsScore,
+      c.humanDecision,
+      c.humanOverrideNote || '',
+      c.integrityHash
+    ]);
+    const csvContent =
+      '\uFEFF' + [headers, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `DILORA_Reporte_Seleccion_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Reporte CSV exportado (${filteredCandidates.length} candidatos).`);
+  };
+
+  const handlePrintExecutiveReport = () => {
+    const w = window.open('', '_blank', 'width=1024,height=760');
+    if (!w) {
+      showToast('Habilita las ventanas emergentes para generar el reporte PDF.');
+      return;
+    }
+    const rowsHtml = filteredCandidates
+      .map(
+        (c) => `
+        <tr>
+          <td><strong>${c.fullName}</strong><br/><small>${c.vacancyCode} · ${c.assignedBranch}</small></td>
+          <td>${c.overallFitScore}/100 (${c.fitBand})</td>
+          <td>Normas ${c.conscientiousnessScore} · Exact. ${c.attentionScore} · Presión ${c.pressureScore}</td>
+          <td>${c.humanDecision}${c.humanOverrideNote ? `<br/><small>"${c.humanOverrideNote}"</small>` : ''}</td>
+          <td><code>${c.integrityHash}</code></td>
+        </tr>`
+      )
+      .join('');
+
+    w.document.write(`<!DOCTYPE html>
+      <html lang="es">
+      <head>
+        <meta charset="UTF-8" />
+        <title>DILORA · Reporte Ejecutivo de Selección</title>
+        <style>
+          body { font-family: system-ui, -apple-system, sans-serif; color: #0B192C; padding: 32px; }
+          h1 { margin: 0 0 4px; font-size: 22px; }
+          .meta { color: #475569; font-size: 12px; margin-bottom: 20px; }
+          .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+          .kpi { border: 1px solid #CBD5E1; border-radius: 10px; padding: 12px; }
+          .kpi strong { display: block; font-size: 20px; margin-top: 4px; }
+          table { width: 100%; border-collapse: collapse; font-size: 12px; }
+          th, td { border: 1px solid #E2E8F0; padding: 8px 10px; text-align: left; vertical-align: top; }
+          th { background: #F1F5F9; font-weight: 700; }
+        </style>
+      </head>
+      <body>
+        <h1>DILORA · Reporte Ejecutivo de Selección Conductual</h1>
+        <div class="meta">Generado el ${new Date().toLocaleString()} · Candidatos incluidos: ${filteredCandidates.length}</div>
+        <div class="kpis">
+          <div class="kpi">Evaluados Totales<strong>${candidates.length}</strong></div>
+          <div class="kpi">Finalistas Fit Alto<strong>${highFitCount}</strong></div>
+          <div class="kpi">Índice Promedio Cohorte<strong>${cohortMetrics.avgOverall}%</strong></div>
+          <div class="kpi">Supervisión Humana<strong>${reviewedCount}/${candidates.length}</strong></div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Postulante / Sede</th>
+              <th>Ajuste Global</th>
+              <th>Dimensiones 3D</th>
+              <th>Decisión RR. HH.</th>
+              <th>Hash</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </body>
+      </html>`);
+    w.document.close();
+    w.focus();
+    setTimeout(() => w.print(), 250);
+  };
 
   const highFitCount = candidates.filter((c) => c.fitBand === 'HIGH').length;
   const reviewedCount = candidates.filter((c) => c.humanDecision !== 'PENDING_REVIEW').length;
@@ -244,28 +392,90 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
         </div>
       )}
 
-      {/* Encabezado Ejecutivo + Acción Primaria */}
+      {/* Encabezado Ejecutivo + Barra de Reportes y Acción Primaria */}
       <ScrollReveal>
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-7 shadow-xs flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <span className="text-xs font-bold text-[#047857] uppercase tracking-wider">
-              Portal Corporativo · Cadenas Retail & Logística Andina S.A.C.
-            </span>
-            <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-[#0B192C] mt-1">
-              Panel de Selección e Inteligencia de Talento
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600 mt-1">
-              Gestiona tus convocatorias activas, analiza métricas conductuales en tiempo real y descarga tus códigos QR de tienda.
-            </p>
+        <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-7 shadow-xs space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-[#047857] uppercase tracking-wider">
+                  Portal Corporativo · Cadenas Retail & Logística Andina S.A.C.
+                </span>
+                <span className="text-[11px] font-mono-code text-slate-400">
+                  · Sincronizado {lastSync}
+                </span>
+              </div>
+              <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-[#0B192C] mt-1">
+                Panel de Selección e Inteligencia de Talento
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                Analiza métricas de cohorte en tiempo real, filtra candidatos, descarga reportes ejecutivos y gestiona tus códigos QR.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  loadAll();
+                  showToast('Datos actualizados desde el servidor.');
+                }}
+                className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer transition"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Actualizar
+              </button>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-[#047857] font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Exportar CSV
+              </button>
+              <button
+                type="button"
+                onClick={handlePrintExecutiveReport}
+                className="px-3.5 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-[#4F46E5] font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Reporte PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('VACANCIES');
+                  setShowNewVacancy((s) => !s);
+                }}
+                className="btn-shine px-4 py-2.5 rounded-xl bg-[#0B192C] hover:bg-slate-800 text-white font-display font-bold text-xs flex items-center gap-2 shadow-sm cursor-pointer"
+              >
+                <PlusCircle className="w-4 h-4 text-[#10B981]" />
+                Crear Vacante + QR
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowNewVacancy((s) => !s)}
-            className="btn-shine px-4 py-3 rounded-xl bg-[#0B192C] hover:bg-slate-800 text-white font-display font-bold text-xs flex items-center gap-2 shadow-sm cursor-pointer"
-          >
-            <PlusCircle className="w-4 h-4 text-[#10B981]" />
-            Crear Vacante + Afiche QR
-          </button>
+
+          {/* Navegación Interna por Pestañas del Portal */}
+          <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 text-xs">
+            {[
+              { id: 'ALL' as const, label: `Resumen & Candidatos (${candidates.length})` },
+              { id: 'VACANCIES' as const, label: `Convocatorias & Afiches QR (${vacancies.length})` },
+              { id: 'AUDIT' as const, label: `Auditoría & Trazabilidad (${auditLogs.length})` }
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-4 py-2 rounded-xl font-display font-bold transition cursor-pointer ${
+                  activeTab === tab.id
+                    ? 'bg-[#0B192C] text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
       </ScrollReveal>
 
@@ -448,6 +658,32 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
               ))}
             </div>
           </div>
+
+          {/* Distribución por Sede Asignada */}
+          {branchDistribution.length > 0 && (
+            <div className="relative z-10 lg:col-span-2 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <span className="inline-flex items-center gap-1.5 text-slate-300 font-semibold">
+                <MapPin className="w-3.5 h-3.5 text-[#34D399]" />
+                Cobertura por Sede:
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {branchDistribution.map((b) => (
+                  <button
+                    key={b.branch}
+                    type="button"
+                    onClick={() => setBranchFilter(branchFilter === b.branch ? 'ALL' : b.branch)}
+                    className={`px-3 py-1 rounded-full border text-[11px] font-semibold transition cursor-pointer ${
+                      branchFilter === b.branch
+                        ? 'bg-[#00A878] text-white border-[#34D399]'
+                        : 'bg-white/5 text-slate-200 border-white/15 hover:bg-white/10'
+                    }`}
+                  >
+                    {b.branch}: <strong className="font-mono-code">{b.count}</strong>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </ScrollReveal>
 
@@ -511,6 +747,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
       )}
 
       {/* Vacantes Activas con Vista Previa de Afiche Imprimible */}
+      {(activeTab === 'VACANCIES' || showNewVacancy) && (
       <div className="grid md:grid-cols-2 gap-4">
         {vacancies.map((v) => (
           <div
@@ -565,6 +802,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
           </div>
         ))}
       </div>
+      )}
 
       {/* Modal de Afiche Imprimible para Puerta de Tienda / Almacén */}
       {posterVacancy && (
@@ -597,68 +835,152 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
         </div>
       )}
 
-      {/* Tabla Escaneable de Candidatos con Barra de Filtros Rápidos */}
+      {/* Tabla Escaneable de Candidatos con Barra de Filtros Avanzados */}
+      {activeTab === 'ALL' && (
       <div className="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-2xs">
-        <div className="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/60">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 mr-1">
-              <Filter className="w-3.5 h-3.5" /> Filtrar:
-            </span>
-            <button
-              type="button"
-              onClick={() => setBandFilter('ALL')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                bandFilter === 'ALL' ? 'bg-[#0B192C] text-white' : 'bg-white border border-slate-200 text-slate-600'
-              }`}
-            >
-              Todos ({candidates.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setBandFilter('HIGH')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                bandFilter === 'HIGH'
-                  ? 'bg-[#00A878] text-white'
-                  : 'bg-white border border-slate-200 text-emerald-800'
-              }`}
-            >
-              ● Solo Fit Alto ({highFitCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setBandFilter('DISCREPANCY')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                bandFilter === 'DISCREPANCY'
-                  ? 'bg-amber-600 text-white'
-                  : 'bg-white border border-slate-200 text-amber-900'
-              }`}
-            >
-              ▲ Con Discrepancia
-            </button>
+        <div className="p-5 border-b border-slate-200 space-y-3 bg-slate-50/70">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 mr-1">
+                <Filter className="w-3.5 h-3.5" /> Banda:
+              </span>
+              <button
+                type="button"
+                onClick={() => setBandFilter('ALL')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  bandFilter === 'ALL' ? 'bg-[#0B192C] text-white' : 'bg-white border border-slate-200 text-slate-600'
+                }`}
+              >
+                Todos ({candidates.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setBandFilter('HIGH')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  bandFilter === 'HIGH'
+                    ? 'bg-[#00A878] text-white'
+                    : 'bg-white border border-slate-200 text-emerald-800'
+                }`}
+              >
+                ● Solo Fit Alto ({highFitCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setBandFilter('MEDIUM')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  bandFilter === 'MEDIUM'
+                    ? 'bg-[#4F46E5] text-white'
+                    : 'bg-white border border-slate-200 text-indigo-800'
+                }`}
+              >
+                ◆ Fit Medio
+              </button>
+              <button
+                type="button"
+                onClick={() => setBandFilter('DISCREPANCY')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  bandFilter === 'DISCREPANCY'
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-white border border-slate-200 text-amber-900'
+                }`}
+              >
+                ▲ Con Discrepancia
+              </button>
+            </div>
 
-            <select
-              value={vacancyFilter}
-              onChange={(e) => setVacancyFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700"
-            >
-              <option value="ALL">Todas las vacantes</option>
-              {vacancies.map((v) => (
-                <option key={v.code} value={v.code}>
-                  {v.code}
-                </option>
-              ))}
-            </select>
+            <div className="relative min-w-[230px]">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Buscar candidato, sede o código..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-xs"
+              />
+            </div>
           </div>
 
-          <div className="relative min-w-[220px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Buscar candidato o sede..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-xs"
-            />
+          {/* Segunda fila de filtros avanzados: Vacante, Sede, Decisión y Ordenamiento */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={vacancyFilter}
+                onChange={(e) => setVacancyFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700"
+              >
+                <option value="ALL">Todas las vacantes</option>
+                {vacancies.map((v) => (
+                  <option key={v.code} value={v.code}>
+                    {v.code}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={branchFilter}
+                onChange={(e) => setBranchFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700"
+              >
+                <option value="ALL">Todas las sedes</option>
+                {uniqueBranches.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={decisionFilter}
+                onChange={(e) => setDecisionFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700"
+              >
+                <option value="ALL">Todos los estados RR. HH.</option>
+                <option value="PENDING_REVIEW">Pendientes de revisión</option>
+                <option value="CONVOCADO_ENTREVISTA">Convocados a entrevista</option>
+                <option value="CONTRATADO">Contratados</option>
+                <option value="OVERRIDE_HUMANO_APROBADO">Anulación humana aprobada</option>
+                <option value="NO_SELECCIONADO_HUMANO">No seleccionados</option>
+              </select>
+
+              <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700">
+                <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as any)}
+                  className="bg-transparent focus:outline-none"
+                >
+                  <option value="RECENT">Más recientes</option>
+                  <option value="SCORE_DESC">Mayor puntaje Fit</option>
+                  <option value="SCORE_ASC">Menor puntaje Fit</option>
+                  <option value="NAME_ASC">Nombre A → Z</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 text-xs text-slate-500">
+              <span>
+                Mostrando <strong className="text-[#0B192C]">{filteredCandidates.length}</strong> de {candidates.length}
+              </span>
+              {(bandFilter !== 'ALL' ||
+                vacancyFilter !== 'ALL' ||
+                branchFilter !== 'ALL' ||
+                decisionFilter !== 'ALL' ||
+                searchQuery) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBandFilter('ALL');
+                    setVacancyFilter('ALL');
+                    setBranchFilter('ALL');
+                    setDecisionFilter('ALL');
+                    setSearchQuery('');
+                  }}
+                  className="text-xs font-bold text-[#4F46E5] hover:underline cursor-pointer"
+                >
+                  Limpiar filtros
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -879,8 +1201,10 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {/* Historial de Actividad del Equipo */}
+      {(activeTab === 'ALL' || activeTab === 'AUDIT') && (
       <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-3 shadow-2xs">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 font-display font-bold text-base text-[#0B192C]">
@@ -905,15 +1229,18 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                   type="button"
                   onClick={() => {
                     if (!l.assessment_id) return;
+                    setActiveTab('ALL');
                     setBandFilter('ALL');
                     setVacancyFilter('ALL');
+                    setBranchFilter('ALL');
+                    setDecisionFilter('ALL');
                     setSearchQuery('');
                     setExpandedId(l.assessment_id);
                     setTimeout(() => {
                       document
                         .getElementById(`candidate-${l.assessment_id}`)
                         ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }, 80);
+                    }, 120);
                   }}
                   className="w-full text-left p-3 rounded-xl bg-slate-50 hover:bg-emerald-50/50 border border-slate-200 hover:border-emerald-300 flex flex-wrap items-center justify-between gap-2 transition cursor-pointer"
                 >
@@ -940,6 +1267,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 };
