@@ -14,7 +14,7 @@ import {
   Cpu,
   RotateCcw,
   CheckCircle2,
-  Eye,
+  Shield,
   Link2,
   Copy,
   Mail,
@@ -23,7 +23,6 @@ import {
   FileCheck2
 } from 'lucide-react';
 import { VerticalJobScene3D, ClientTestlet } from '../simulation3d/VerticalJobScene3D';
-import { AccessibleAssistedFlow } from '../accessible/AccessibleAssistedFlow';
 import { AmbientLightSectionBg, ScrollReveal, Tilt3DCard } from '../../components/MotionEffects';
 
 interface WhatsAppLiveSimulatorProps {
@@ -50,7 +49,7 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
 }) => {
   const [vacancies, setVacancies] = useState<any[]>([]);
   const [selectedCode, setSelectedCode] = useState(initialVacancyCode);
-  const [activePreset, setActivePreset] = useState<'CAJA' | 'ALMACEN' | 'ACCESIBLE'>('CAJA');
+  const [activePreset, setActivePreset] = useState<'CAJA' | 'ALMACEN' | 'ATENCION'>('CAJA');
   const [step, setStep] = useState<'PREFILTER' | 'SIMULATION' | 'VOICE_CONFIRM' | 'DONE'>('PREFILTER');
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -59,7 +58,6 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
   const [phone] = useState('+51 987 654 321');
   const [districtZone, setDistrictZone] = useState('Lima Norte - Independencia');
   const [consentScope, setConsentScope] = useState<'SINGLE_VACANCY' | 'TALENT_POOL_12M'>('SINGLE_VACANCY');
-  const [modality, setModality] = useState<'VISUAL_3D' | 'ACCESSIBLE_ASSISTED'>('VISUAL_3D');
   const [conadisOptin, setConadisOptin] = useState(false);
 
   const [sessionToken, setSessionToken] = useState('');
@@ -112,7 +110,7 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
     );
   };
 
-  const selectDemoRole = (preset: 'CAJA' | 'ALMACEN' | 'ACCESIBLE') => {
+  const selectDemoRole = (preset: 'CAJA' | 'ALMACEN' | 'ATENCION') => {
     setActivePreset(preset);
     setStep('PREFILTER');
     setSanitizedPreview(null);
@@ -124,19 +122,18 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
       setFullName('Carmen Rosa Flores');
       setDocumentId('09845123');
       setDistrictZone('Lima Norte - Independencia');
-      setModality('VISUAL_3D');
     } else if (preset === 'ALMACEN') {
       const alm = vacancies.find((v) => v.role_template === 'ALMACEN_PICKING');
       if (alm) setSelectedCode(alm.code);
       setFullName('Luis Alberto Huamán');
       setDocumentId('73918204');
       setDistrictZone('Lima Este - Ate / SJL');
-      setModality('VISUAL_3D');
     } else {
+      const caja = vacancies.find((v) => v.role_template === 'CAJA_ATENCION');
+      if (caja) setSelectedCode(caja.code);
       setFullName('Valeria Quispe Soto');
       setDocumentId('46829103');
       setDistrictZone('Lima Centro / Sur - Miraflores');
-      setModality('ACCESSIBLE_ASSISTED');
     }
   };
 
@@ -158,7 +155,7 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
         phone,
         districtZone,
         consentScope,
-        modality,
+        modality: 'VISUAL_3D',
         conadisVoluntaryOptin: conadisOptin,
         sourceUtm: 'ENLACE_WHATSAPP'
       })
@@ -319,10 +316,10 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
                   badge: 'Logística'
                 },
                 {
-                  id: 'ACCESIBLE' as const,
-                  title: 'Modo Accesible',
-                  desc: 'Lectura asistida de alto contraste e inclusión laboral.',
-                  badge: 'WCAG AA'
+                  id: 'ATENCION' as const,
+                  title: 'Atención y Counter',
+                  desc: 'Trato empático, priorización en filas y servicio ágil.',
+                  badge: 'Servicio'
                 }
               ].map((item) => {
                 const isSelected = activePreset === item.id;
@@ -414,7 +411,7 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
                 <div className="text-[11px] text-slate-400">Candidato / Vacante</div>
                 <div className="font-display font-bold text-white truncate">{fullName}</div>
                 <div className="font-mono-code text-[11px] text-emerald-300">
-                  {selectedCode} · {modality === 'VISUAL_3D' ? 'Chat Interactivo' : 'Modo Accesible'}
+                  {selectedCode} · Entrevista en Chat
                 </div>
               </div>
 
@@ -435,8 +432,8 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
                 <span>Sin descargas ni gráficos pesados: carga instantánea en cualquier teléfono.</span>
               </div>
               <div className="flex items-center gap-2">
-                <Eye className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
-                <span>Protección Ley N.° 29733 y ceguera de modalidad en el ranking para RR. HH.</span>
+                <Shield className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
+                <span>Protección de datos personales (Ley N.° 29733) y validación anti-suplantación.</span>
               </div>
             </div>
           </div>
@@ -539,36 +536,6 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
                         </select>
                       </div>
 
-                      <div>
-                        <label className="font-semibold text-slate-600 text-[11px] block mb-1">
-                          Formato de lectura preferido
-                        </label>
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setModality('VISUAL_3D')}
-                            className={`py-2 px-2.5 rounded-xl border-2 text-xs font-bold transition cursor-pointer ${
-                              modality === 'VISUAL_3D'
-                                ? 'bg-emerald-50 border-[#00A878] text-[#047857]'
-                                : 'border-slate-200 text-slate-600'
-                            }`}
-                          >
-                            Chat Estándar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setModality('ACCESSIBLE_ASSISTED')}
-                            className={`py-2 px-2.5 rounded-xl border-2 text-xs font-bold transition cursor-pointer ${
-                              modality === 'ACCESSIBLE_ASSISTED'
-                                ? 'bg-indigo-50 border-[#4F46E5] text-[#4F46E5]'
-                                : 'border-slate-200 text-slate-600'
-                            }`}
-                          >
-                            Alto Contraste
-                          </button>
-                        </div>
-                      </div>
-
                       <div className="pt-0.5 space-y-1.5">
                         <select
                           value={consentScope}
@@ -612,31 +579,20 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
                       </span>
                     </div>
 
-                    {modality === 'VISUAL_3D' ? (
-                      <VerticalJobScene3D
-                        sessionToken={sessionToken}
-                        roleTemplate={selectedVacancy?.role_template || 'CAJA_ATENCION'}
-                        testlets={testlets}
-                        initialLockedIndices={lockedIndices}
-                        onTestletsUpdated={(newT, locked) => {
-                          setTestlets(newT);
-                          setLockedIndices(locked);
-                        }}
-                        onFinishedAllTestlets={(comfort) => {
-                          setRjpComfort(comfort);
-                          setStep('VOICE_CONFIRM');
-                        }}
-                      />
-                    ) : (
-                      <AccessibleAssistedFlow
-                        sessionToken={sessionToken}
-                        testlets={testlets}
-                        onFinishedAllTestlets={(comfort) => {
-                          setRjpComfort(comfort);
-                          setStep('VOICE_CONFIRM');
-                        }}
-                      />
-                    )}
+                    <VerticalJobScene3D
+                      sessionToken={sessionToken}
+                      roleTemplate={selectedVacancy?.role_template || 'CAJA_ATENCION'}
+                      testlets={testlets}
+                      initialLockedIndices={lockedIndices}
+                      onTestletsUpdated={(newT, locked) => {
+                        setTestlets(newT);
+                        setLockedIndices(locked);
+                      }}
+                      onFinishedAllTestlets={(comfort) => {
+                        setRjpComfort(comfort);
+                        setStep('VOICE_CONFIRM');
+                      }}
+                    />
                   </div>
                 )}
 
