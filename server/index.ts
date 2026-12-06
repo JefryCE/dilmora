@@ -341,9 +341,20 @@ export function createApp(customStore?: DualStoreInstance) {
       };
     });
 
-    const auditLogs = store.telemetryDb
-      .prepare('SELECT * FROM ai_audit_logs WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 25')
-      .all('TENANT_DEMO_PE');
+    const candidateLookup = new Map(candidates.map((c) => [c.assessmentId, c]));
+    const auditLogs = (
+      store.telemetryDb
+        .prepare('SELECT * FROM ai_audit_logs WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 25')
+        .all('TENANT_DEMO_PE') as any[]
+    ).map((log) => {
+      const cand = candidateLookup.get(log.assessment_id);
+      return {
+        ...log,
+        candidateName: cand ? cand.fullName : 'Evaluación histórica / archivada',
+        vacancyCode: cand ? cand.vacancyCode : '---',
+        assignedBranch: cand ? cand.assignedBranch : '---'
+      };
+    });
 
     res.json({ ok: true, candidates, auditLogs });
   });

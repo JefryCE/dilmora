@@ -139,11 +139,13 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
         salaryBand: 'S/ 1,350 + Beneficios Completos de Ley'
       })
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
       setShowNewVacancy(false);
       await loadAll();
       showToast(`Vacante ${data.code} creada con afiche QR listo para vitrina.`);
+    } else {
+      showToast(data.error || 'No se pudo crear la vacante.');
     }
   };
 
@@ -661,10 +663,32 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
         </div>
 
         <div className="divide-y divide-slate-200">
-          {filteredCandidates.map((c) => {
-            const isOpen = expandedId === c.assessmentId;
-            return (
-              <div key={c.assessmentId} className="p-5 sm:p-6 space-y-4 hover:bg-slate-50/40 transition">
+          {filteredCandidates.length === 0 ? (
+            <div className="p-10 text-center space-y-3">
+              <p className="text-sm font-semibold text-slate-600">
+                No hay candidatos que coincidan con los filtros seleccionados.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setBandFilter('ALL');
+                  setVacancyFilter('ALL');
+                  setSearchQuery('');
+                }}
+                className="px-4 py-2 rounded-xl bg-[#0B192C] text-white text-xs font-bold cursor-pointer"
+              >
+                Limpiar filtros
+              </button>
+            </div>
+          ) : (
+            filteredCandidates.map((c) => {
+              const isOpen = expandedId === c.assessmentId;
+              return (
+                <div
+                  key={c.assessmentId}
+                  id={`candidate-${c.assessmentId}`}
+                  className="p-5 sm:p-6 space-y-4 hover:bg-slate-50/40 transition"
+                >
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -749,6 +773,15 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                         </div>
                       </div>
                     </div>
+
+                    {c.humanDecision !== 'PENDING_REVIEW' && c.humanOverrideNote && (
+                      <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span>
+                          <strong className="text-[#047857]">Decisión registrada ({c.humanDecision}):</strong>{' '}
+                          <span className="text-slate-700">"{c.humanOverrideNote}"</span>
+                        </span>
+                      </div>
+                    )}
 
                     {/* Acciones de Gobernanza Legal */}
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -842,33 +875,68 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                 )}
               </div>
             );
-          })}
+            })
+          )}
         </div>
       </div>
 
       {/* Historial de Actividad del Equipo */}
       <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-3 shadow-2xs">
-        <div className="flex items-center gap-2 font-display font-bold text-base text-[#0B192C]">
-          <CheckCircle2 className="w-4 h-4 text-[#00A878]" />
-          Historial de Decisiones y Trazabilidad del Proceso
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-display font-bold text-base text-[#0B192C]">
+            <CheckCircle2 className="w-4 h-4 text-[#00A878]" />
+            Historial de Decisiones y Trazabilidad del Proceso
+          </div>
+          <span className="text-[11px] text-slate-500">Haz clic en un registro para abrir la ficha</span>
         </div>
         {auditLogs.length === 0 ? (
           <p className="text-xs text-slate-500">
             Las decisiones de convocatoria o contratación registradas por tu equipo aparecerán aquí con fecha y hora.
           </p>
         ) : (
-          <div className="space-y-1.5 max-h-48 overflow-y-auto text-xs font-mono-code">
-            {auditLogs.map((l: any) => (
-              <div
-                key={l.log_id}
-                className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap justify-between gap-2"
-              >
-                <span>
-                  <strong className="text-[#0B192C]">[{l.action_type}]</strong> ({l.actor_role}) → {l.justification}
-                </span>
-                <span className="text-slate-400">{new Date(l.created_at).toLocaleTimeString()}</span>
-              </div>
-            ))}
+          <div className="space-y-2 max-h-60 overflow-y-auto text-xs">
+            {auditLogs.map((l: any) => {
+              const linked = candidates.find((c) => c.assessmentId === l.assessment_id);
+              const candidateLabel = l.candidateName || linked?.fullName || 'Candidato';
+              const vacancyLabel = l.vacancyCode || linked?.vacancyCode || '---';
+              return (
+                <button
+                  key={l.log_id}
+                  type="button"
+                  onClick={() => {
+                    if (!l.assessment_id) return;
+                    setBandFilter('ALL');
+                    setVacancyFilter('ALL');
+                    setSearchQuery('');
+                    setExpandedId(l.assessment_id);
+                    setTimeout(() => {
+                      document
+                        .getElementById(`candidate-${l.assessment_id}`)
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }, 80);
+                  }}
+                  className="w-full text-left p-3 rounded-xl bg-slate-50 hover:bg-emerald-50/50 border border-slate-200 hover:border-emerald-300 flex flex-wrap items-center justify-between gap-2 transition cursor-pointer"
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-display font-bold text-[#0B192C]">{candidateLabel}</span>
+                      <span className="font-mono-code text-[11px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700">
+                        {vacancyLabel}
+                      </span>
+                      <span className="font-mono-code text-[11px] font-bold px-2 py-0.5 rounded bg-[#0B192C] text-emerald-300">
+                        {l.action_type}
+                      </span>
+                    </div>
+                    <div className="text-slate-600 font-mono-code text-[11px]">
+                      Justificación ({l.actor_role}): "{l.justification}"
+                    </div>
+                  </div>
+                  <span className="font-mono-code text-[11px] text-slate-400 shrink-0">
+                    {new Date(l.created_at).toLocaleString()}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
