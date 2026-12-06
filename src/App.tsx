@@ -40,6 +40,16 @@ const MultiPageShell: React.FC = () => {
     navigate(to);
   };
 
+  // El Portal Empresas (/empresas) opera como una aplicación SaaS CRM de pantalla completa con barra lateral izquierda
+  if (path === '/empresas') {
+    return (
+      <RecruiterDashboard
+        onLaunchCandidateForCode={(code) => go(`/demo?code=${encodeURIComponent(code)}`)}
+        onBackToWebsite={() => go('/')}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0B192C]">
       <ScrollProgressBeam />
