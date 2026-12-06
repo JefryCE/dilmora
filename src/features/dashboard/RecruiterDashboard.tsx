@@ -41,6 +41,7 @@ import {
 import { BrandLogo } from '../../components/BrandLogo';
 import { AmbientLightSectionBg, AnimatedCounter } from '../../components/MotionEffects';
 import { apiFetch } from '../../shared/apiClient';
+import { openCandidateDossierPdf, openExecutiveCohortPdfReport } from '../../shared/pdfReportBuilder';
 
 interface RecruiterDashboardProps {
   onLaunchCandidateForCode: (code: string) => void;
@@ -293,69 +294,31 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
   };
 
   const handlePrintExecutiveReport = () => {
-    const w = window.open('', '_blank', 'width=1024,height=760');
-    if (!w) {
-      showToast('Habilita las ventanas emergentes para generar el reporte PDF.');
-      return;
-    }
-    const rowsHtml = filteredCandidates
-      .map(
-        (c) => `
-        <tr>
-          <td><strong>${c.fullName}</strong><br/><small>${c.vacancyCode} · ${c.assignedBranch}</small></td>
-          <td>${c.interviewSlot || 'Por coordinar'}<br/><small>${c.docsReady || ''}</small></td>
-          <td>${c.overallFitScore}/100 (${c.fitBand})</td>
-          <td>Normas ${c.conscientiousnessScore} · Exact. ${c.attentionScore} · Presión ${c.pressureScore}</td>
-          <td>${c.humanDecision}${c.humanOverrideNote ? `<br/><small>"${c.humanOverrideNote}"</small>` : ''}</td>
-          <td><code>${c.integrityHash}</code></td>
-        </tr>`
-      )
-      .join('');
+    const scopeParts: string[] = [];
+    if (vacancyFilter !== 'ALL') scopeParts.push(`Vacante ${vacancyFilter}`);
+    if (branchFilter !== 'ALL') scopeParts.push(branchFilter);
+    if (bandFilter !== 'ALL') scopeParts.push(`Banda ${bandFilter}`);
+    const filterSummary = scopeParts.length ? scopeParts.join(' · ') : 'Cohorte activa completa';
 
-    w.document.write(`<!DOCTYPE html>
-      <html lang="es">
-      <head>
-        <meta charset="UTF-8" />
-        <title>DILORA CRM · Reporte Ejecutivo de Selección</title>
-        <style>
-          body { font-family: system-ui, -apple-system, sans-serif; color: #0B192C; padding: 32px; }
-          h1 { margin: 0 0 4px; font-size: 22px; }
-          .meta { color: #475569; font-size: 12px; margin-bottom: 20px; }
-          .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
-          .kpi { border: 1px solid #CBD5E1; border-radius: 10px; padding: 12px; }
-          .kpi strong { display: block; font-size: 20px; margin-top: 4px; }
-          table { width: 100%; border-collapse: collapse; font-size: 12px; }
-          th, td { border: 1px solid #E2E8F0; padding: 8px 10px; text-align: left; vertical-align: top; }
-          th { background: #F1F5F9; font-weight: 700; }
-        </style>
-      </head>
-      <body>
-        <h1>DILORA CRM · Reporte Ejecutivo de Selección Operativa</h1>
-        <div class="meta">Generado el ${new Date().toLocaleString()} · Candidatos incluidos: ${filteredCandidates.length}</div>
-        <div class="kpis">
-          <div class="kpi">Evaluados Totales<strong>${candidates.length}</strong></div>
-          <div class="kpi">Finalistas Fit Alto<strong>${highFitCount}</strong></div>
-          <div class="kpi">Índice Promedio Cohorte<strong>${cohortMetrics.avgOverall}%</strong></div>
-          <div class="kpi">Supervisión Humana<strong>${reviewedCount}/${candidates.length}</strong></div>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Postulante / Sede</th>
-              <th>Cita & Documentos</th>
-              <th>Ajuste Global</th>
-              <th>Competencias Evaluadas</th>
-              <th>Decisión RR. HH.</th>
-              <th>Hash</th>
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-      </body>
-      </html>`);
-    w.document.close();
-    w.focus();
-    setTimeout(() => w.print(), 250);
+    openExecutiveCohortPdfReport(
+      {
+        candidates: filteredCandidates,
+        allCandidatesCount: candidates.length,
+        highFitCount,
+        mediumFitCount,
+        observationCount,
+        reviewedCount,
+        scheduledCount,
+        docsVerifiedCount,
+        savedHours,
+        savedPen,
+        cohortMetrics,
+        branchHealth,
+        auditLogs,
+        filterSummary
+      },
+      () => showToast('Habilita las ventanas emergentes para generar el reporte PDF.')
+    );
   };
 
   // Acciones de Negocio
@@ -1846,13 +1809,27 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setSelectedCandidateId(null)}
-                className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openCandidateDossierPdf(selectedCandidate, () =>
+                      showToast('Habilita las ventanas emergentes para imprimir la ficha.')
+                    )
+                  }
+                  className="px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-[#4F46E5] font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  Ficha PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCandidateId(null)}
+                  className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             {/* Estado Documental y Alerta Discrepancia */}
