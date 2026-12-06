@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Bot, CheckCheck, CheckCircle2, Sparkles } from 'lucide-react';
+import { apiFetch } from '../../shared/apiClient';
 
 export interface ClientOption {
   opaqueId: string;
@@ -51,7 +52,7 @@ export const VerticalJobScene3D: React.FC<ConversationalCaseFlowProps> = ({
     if (submitting || !current) return;
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/sessions/${sessionToken}/choice`, {
+      const res = await apiFetch(`/api/sessions/${sessionToken}/choice`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

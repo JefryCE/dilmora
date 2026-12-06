@@ -6,6 +6,7 @@ import {
   ScrollReveal,
   Tilt3DCard
 } from '../../components/MotionEffects';
+import { apiFetch } from '../../shared/apiClient';
 
 export const ContactPage: React.FC = () => {
   const [companyName, setCompanyName] = useState('');
@@ -21,7 +22,7 @@ export const ContactPage: React.FC = () => {
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch('/api/leads', {
+      const res = await apiFetch('/api/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

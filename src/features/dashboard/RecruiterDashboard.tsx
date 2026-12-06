@@ -38,6 +38,7 @@ import {
   ScrollReveal,
   Tilt3DCard
 } from '../../components/MotionEffects';
+import { apiFetch } from '../../shared/apiClient';
 
 interface RecruiterDashboardProps {
   onLaunchCandidateForCode: (code: string) => void;
@@ -87,8 +88,8 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
 
   const loadAll = async () => {
     const [vRes, cRes] = await Promise.all([
-      fetch('/api/vacancies').then((r) => r.json()),
-      fetch('/api/dashboard/candidates').then((r) => r.json())
+      apiFetch('/api/vacancies').then((r) => r.json()),
+      apiFetch('/api/dashboard/candidates').then((r) => r.json())
     ]);
     if (vRes.ok) setVacancies(vRes.vacancies);
     if (cRes.ok) {
@@ -339,7 +340,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
     setVacancyError('');
     setCreatingVacancy(true);
     try {
-      const res = await fetch('/api/vacancies', {
+      const res = await apiFetch('/api/vacancies', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -354,7 +355,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
         setShowNewVacancy(false);
         setNewTitle('');
         setActiveTab('VACANCIES');
-        const vRes = await fetch('/api/vacancies').then((r) => r.json());
+        const vRes = await apiFetch('/api/vacancies').then((r) => r.json());
         if (vRes.ok) {
           setVacancies(vRes.vacancies);
           const created = vRes.vacancies.find((v: any) => v.code === data.code);
@@ -380,7 +381,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
     setOverrideError('');
     setSavingDecision(true);
     try {
-      const res = await fetch('/api/dashboard/human-decision', {
+      const res = await apiFetch('/api/dashboard/human-decision', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -407,7 +408,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
 
   const handleArcoCryptoShred = async (candidateUuid: string) => {
     if (!candidateUuid) return;
-    await fetch('/api/privacy/arco-delete', {
+    await apiFetch('/api/privacy/arco-delete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

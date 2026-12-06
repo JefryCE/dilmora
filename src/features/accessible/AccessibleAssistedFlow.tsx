@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Eye, CheckCircle2 } from 'lucide-react';
 import { ClientTestlet } from '../simulation3d/VerticalJobScene3D';
+import { apiFetch } from '../../shared/apiClient';
 
 interface AccessibleAssistedFlowProps {
   sessionToken: string;
@@ -23,7 +24,7 @@ export const AccessibleAssistedFlow: React.FC<AccessibleAssistedFlowProps> = ({
   const [showRjp, setShowRjp] = useState(false);
 
   const choose = async (opaqueId: string) => {
-    const res = await fetch(`/api/sessions/${sessionToken}/choice`, {
+    const res = await apiFetch(`/api/sessions/${sessionToken}/choice`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ testletIndex: idx, opaqueId })

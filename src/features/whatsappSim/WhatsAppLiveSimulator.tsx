@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { VerticalJobScene3D, ClientTestlet } from '../simulation3d/VerticalJobScene3D';
 import { AmbientLightSectionBg, ScrollReveal, Tilt3DCard } from '../../components/MotionEffects';
+import { apiFetch } from '../../shared/apiClient';
 
 interface WhatsAppLiveSimulatorProps {
   initialVacancyCode?: string;
@@ -78,9 +79,10 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
   } | null>(null);
   const [finalFeedback, setFinalFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [starting, setStarting] = useState(false);
 
   useEffect(() => {
-    fetch('/api/vacancies')
+    apiFetch('/api/vacancies')
       .then((r) => r.json())
       .then((d) => {
         if (d.vacancies?.length) {
@@ -145,45 +147,52 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
       return;
     }
 
-    const startRes = await fetch('/api/candidate/start', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        vacancyCode: selectedCode,
-        fullName,
-        documentId,
-        phone,
-        districtZone,
-        consentScope,
-        modality: 'VISUAL_3D',
-        conadisVoluntaryOptin: conadisOptin,
-        sourceUtm: 'ENLACE_WHATSAPP'
-      })
-    });
-    const startData = await startRes.json();
-    if (!startData.ok) {
-      setErrorMsg(startData.error || 'No se pudo iniciar la sesión.');
-      return;
-    }
+    setStarting(true);
+    try {
+      const startRes = await apiFetch('/api/candidate/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          vacancyCode: selectedCode,
+          fullName,
+          documentId,
+          phone,
+          districtZone,
+          consentScope,
+          modality: 'VISUAL_3D',
+          conadisVoluntaryOptin: conadisOptin,
+          sourceUtm: 'ENLACE_WHATSAPP'
+        })
+      });
+      const startData = await startRes.json();
+      if (!startData.ok) {
+        setErrorMsg(startData.error || 'No se pudo iniciar la sesión.');
+        return;
+      }
 
-    const actRes = await fetch(`/api/sessions/${startData.sessionToken}/activate`, {
-      method: 'POST'
-    });
-    const actData = await actRes.json();
-    if (!actData.ok) {
-      setErrorMsg('No se pudo activar el enlace.');
-      return;
-    }
+      const actRes = await apiFetch(`/api/sessions/${startData.sessionToken}/activate`, {
+        method: 'POST'
+      });
+      const actData = await actRes.json();
+      if (!actData.ok) {
+        setErrorMsg('No se pudo activar el enlace.');
+        return;
+      }
 
-    setSessionToken(startData.sessionToken);
-    setAssignedBranch(startData.assignedBranch);
-    setTestlets(actData.testlets);
-    setLockedIndices(actData.lockedIndices || []);
-    setStep('SIMULATION');
+      setSessionToken(startData.sessionToken);
+      setAssignedBranch(startData.assignedBranch);
+      setTestlets(actData.testlets);
+      setLockedIndices(actData.lockedIndices || []);
+      setStep('SIMULATION');
+    } catch {
+      setErrorMsg('No se pudo iniciar la entrevista. Recarga la página e intenta nuevamente.');
+    } finally {
+      setStarting(false);
+    }
   };
 
   const triggerSanitizePreview = async () => {
-    const res = await fetch('/api/transcript/sanitize-preview', {
+    const res = await apiFetch('/api/transcript/sanitize-preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rawText: rawVoiceDraft })
@@ -197,7 +206,7 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
   const handleConfirmAndSubmitAll = async () => {
     const cleanToSend = sanitizedPreview ? sanitizedPreview.cleanText : rawVoiceDraft;
     const docsSummary = checkedDocs.length > 0 ? checkedDocs.join(' + ') : 'DNI por validar';
-    const res = await fetch(`/api/sessions/${sessionToken}/complete`, {
+    const res = await apiFetch(`/api/sessions/${sessionToken}/complete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -561,9 +570,10 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
 
                       <button
                         type="submit"
-                        className="w-full min-h-[48px] rounded-xl bg-[#00A878] hover:bg-[#047857] text-white font-display font-bold text-xs uppercase tracking-wide shadow-sm flex items-center justify-center gap-1.5 active:scale-[0.99] transition cursor-pointer"
+                        disabled={starting}
+                        className="w-full min-h-[48px] rounded-xl bg-[#00A878] hover:bg-[#047857] disabled:opacity-65 text-white font-display font-bold text-xs uppercase tracking-wide shadow-sm flex items-center justify-center gap-1.5 active:scale-[0.99] transition cursor-pointer"
                       >
-                        Continuar Entrevista en Chat
+                        {starting ? 'Iniciando chat...' : 'Continuar Entrevista en Chat'}
                         <ArrowRight className="w-4 h-4" />
                       </button>
                     </div>

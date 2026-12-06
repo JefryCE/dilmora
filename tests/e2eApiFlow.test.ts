@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createDualStore } from '../server/db/dualStore.js';
 import { createApp } from '../server/index.js';
+import { apiFetch } from '../src/shared/apiClient.js';
 
 describe('DILORA AI — Flujo End-to-End API + Enlace Directo + Dashboard + Human Override + ARCO', () => {
   it('Completa el ciclo completo de un postulante y audita Ceguera de Modalidad y Supresión ARCO', async () => {
@@ -120,5 +121,52 @@ describe('DILORA AI — Flujo End-to-End API + Enlace Directo + Dashboard + Huma
       server.close();
       store.close();
     }
+  });
+
+  it('Opera al 100% en modo estático Vercel (sin backend Express) usando apiFetch', async () => {
+    const vacs = await apiFetch('/api/vacancies').then((r) => r.json());
+    expect(vacs.ok).toBe(true);
+    expect(vacs.vacancies.length).toBeGreaterThanOrEqual(2);
+    expect(vacs.vacancies[0].shift_label).toBeTruthy();
+
+    const start = await apiFetch('/api/candidate/start', {
+      method: 'POST',
+      body: JSON.stringify({
+        vacancyCode: 'CAJA-LIMA01',
+        fullName: 'Carmen Flores Vercel',
+        documentId: '09845123',
+        districtZone: 'Lima Norte - Independencia'
+      })
+    }).then((r) => r.json());
+    expect(start.ok).toBe(true);
+    expect(start.sessionToken).toContain('tok_');
+
+    const act = await apiFetch(`/api/sessions/${start.sessionToken}/activate`, {
+      method: 'POST'
+    }).then((r) => r.json());
+    expect(act.ok).toBe(true);
+    expect(act.testlets.length).toBe(3);
+
+    for (const t of act.testlets) {
+      const ch = await apiFetch(`/api/sessions/${start.sessionToken}/choice`, {
+        method: 'POST',
+        body: JSON.stringify({ testletIndex: t.index, opaqueId: t.options[0].opaqueId })
+      }).then((r) => r.json());
+      expect(ch.ok).toBe(true);
+    }
+
+    const comp = await apiFetch(`/api/sessions/${start.sessionToken}/complete`, {
+      method: 'POST',
+      body: JSON.stringify({
+        rjpComfort: 5,
+        confirmedTranscript: 'Verifico con calma el protocolo y respeto al cliente.',
+        interviewSlot: 'Mañana · 9:30 a. m.',
+        docsReady: 'DNI vigente + Certiadulto'
+      })
+    }).then((r) => r.json());
+    expect(comp.ok).toBe(true);
+
+    const dash = await apiFetch('/api/dashboard/candidates').then((r) => r.json());
+    expect(dash.candidates.some((c: any) => c.fullName === 'Carmen Flores Vercel')).toBe(true);
   });
 });
