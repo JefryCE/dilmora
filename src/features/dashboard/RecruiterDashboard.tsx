@@ -65,11 +65,14 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
   const [overrideError, setOverrideError] = useState('');
   const [savingDecision, setSavingDecision] = useState(false);
 
-  // Nueva Vacante con Plantillas Legales Cerradas
+  // Nueva Vacante con Generación Instantánea de Enlace
   const [showNewVacancy, setShowNewVacancy] = useState(false);
-  const [newTitle, setNewTitle] = useState('Cajero(a) Turno Completo Sede Sur');
+  const [newTitle, setNewTitle] = useState('');
   const [newTemplate, setNewTemplate] = useState<'CAJA_ATENCION' | 'ALMACEN_PICKING'>('CAJA_ATENCION');
   const [newShift, setNewShift] = useState('Turnos Rotativos Semanales (48h de ley)');
+  const [newSalary, setNewSalary] = useState('S/ 1,350 + Beneficios Completos de Ley');
+  const [creatingVacancy, setCreatingVacancy] = useState(false);
+  const [vacancyError, setVacancyError] = useState('');
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -288,23 +291,42 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
 
   const handleCreateVacancy = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/vacancies', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: newTitle,
-        roleTemplate: newTemplate,
-        shiftLabel: newShift,
-        salaryBand: 'S/ 1,350 + Beneficios Completos de Ley'
-      })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
-      setShowNewVacancy(false);
-      await loadAll();
-      showToast(`Vacante ${data.code} creada con enlace único para WhatsApp y correo.`);
-    } else {
-      showToast(data.error || 'No se pudo crear la vacante.');
+    if (!newTitle.trim()) {
+      setVacancyError('Ingresa el nombre del puesto operativo.');
+      return;
+    }
+    setVacancyError('');
+    setCreatingVacancy(true);
+    try {
+      const res = await fetch('/api/vacancies', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: newTitle.trim(),
+          roleTemplate: newTemplate,
+          shiftLabel: newShift,
+          salaryBand: newSalary.trim() || 'S/ 1,350 + Beneficios Completos de Ley'
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.code) {
+        setShowNewVacancy(false);
+        setNewTitle('');
+        setActiveTab('VACANCIES');
+        const vRes = await fetch('/api/vacancies').then((r) => r.json());
+        if (vRes.ok) {
+          setVacancies(vRes.vacancies);
+          const created = vRes.vacancies.find((v: any) => v.code === data.code);
+          if (created) setShareVacancyModal(created);
+        }
+        showToast(`Vacante ${data.code} creada con enlace listo para compartir.`);
+      } else {
+        setVacancyError(data.error || 'No se pudo crear la vacante.');
+      }
+    } catch {
+      setVacancyError('Error de conexión al crear la vacante.');
+    } finally {
+      setCreatingVacancy(false);
     }
   };
 
@@ -455,8 +477,8 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab('VACANCIES');
-                  setShowNewVacancy((s) => !s);
+                  setVacancyError('');
+                  setShowNewVacancy(true);
                 }}
                 className="btn-shine px-4 py-2.5 rounded-xl bg-[#0B192C] hover:bg-slate-800 text-white font-display font-bold text-xs flex items-center gap-2 shadow-sm cursor-pointer"
               >
@@ -698,63 +720,121 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
         </div>
       </ScrollReveal>
 
-      {/* Formulario Desplegable de Nueva Vacante Blindada */}
+      {/* Modal Visible en Primer Plano para Crear Nueva Vacante + Generar Enlace Único */}
       {showNewVacancy && (
-        <form
-          onSubmit={handleCreateVacancy}
-          className="bg-white rounded-2xl border-2 border-[#0B192C] p-6 grid md:grid-cols-4 gap-4 items-end shadow-lg"
-        >
-          <div className="md:col-span-2">
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              Nombre del Puesto Operativo
-            </label>
-            <input
-              type="text"
-              required
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              Guion Conversacional IA
-            </label>
-            <select
-              value={newTemplate}
-              onChange={(e) => setNewTemplate(e.target.value as any)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
-            >
-              <option value="CAJA_ATENCION">Caja y Atención en Hora Punta</option>
-              <option value="ALMACEN_PICKING">Almacén y Picking Exacto</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              Plantilla de Horario Legal
-            </label>
-            <select
-              value={newShift}
-              onChange={(e) => setNewShift(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
-            >
-              <option>Turnos Rotativos Semanales (48h de ley)</option>
-              <option>Turno Mañana Fijo (7:00 a.m. - 3:45 p.m.)</option>
-              <option>Turno Tarde Fijo (2:00 p.m. - 10:30 p.m.)</option>
-            </select>
-          </div>
-          <div className="md:col-span-4 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs text-slate-500">
-            <span>
-              Protección Ley N.° 26772 / 30709: filtros cerrados que impiden preguntas discriminatorias.
-            </span>
+        <div className="fixed inset-0 z-50 bg-[#0B192C]/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateVacancy}
+            className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 space-y-4 shadow-2xl relative border-2 border-[#0B192C]"
+          >
             <button
-              type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[#00A878] hover:bg-[#047857] text-white font-bold cursor-pointer"
+              type="button"
+              onClick={() => setShowNewVacancy(false)}
+              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
             >
-              Publicar y Generar Enlace Único
+              <X className="w-4 h-4 text-slate-700" />
             </button>
-          </div>
-        </form>
+
+            <div>
+              <span className="inline-block text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-900">
+                Nueva Convocatoria Operativa
+              </span>
+              <h3 className="font-display font-extrabold text-xl text-[#0B192C] mt-1.5">
+                Crear Vacante y Generar Enlace Único
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Al publicar recibirás al instante el enlace directo y los mensajes listos para enviar por WhatsApp o correo.
+              </p>
+            </div>
+
+            <div className="space-y-3.5 text-xs sm:text-sm">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Nombre del Puesto Operativo
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  placeholder="Ej. Cajero(a) Turno Completo Sede Sur"
+                  value={newTitle}
+                  onChange={(e) => {
+                    setNewTitle(e.target.value);
+                    if (vacancyError) setVacancyError('');
+                  }}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Guion Conversacional IA
+                  </label>
+                  <select
+                    value={newTemplate}
+                    onChange={(e) => setNewTemplate(e.target.value as any)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs sm:text-sm bg-white"
+                  >
+                    <option value="CAJA_ATENCION">Caja, Tienda y Atención</option>
+                    <option value="ALMACEN_PICKING">Almacén, Picking y Despacho</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Horario / Turno
+                  </label>
+                  <select
+                    value={newShift}
+                    onChange={(e) => setNewShift(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs sm:text-sm bg-white"
+                  >
+                    <option>Turnos Rotativos Semanales (48h de ley)</option>
+                    <option>Turno Mañana Fijo (7:00 a.m. - 3:45 p.m.)</option>
+                    <option>Turno Tarde Fijo (2:00 p.m. - 10:30 p.m.)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Banda Salarial y Beneficios
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newSalary}
+                  onChange={(e) => setNewSalary(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+            </div>
+
+            {vacancyError && (
+              <p className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                {vacancyError}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowNewVacancy(false)}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={creatingVacancy}
+                className="btn-shine px-5 py-2.5 rounded-xl bg-[#00A878] hover:bg-[#047857] disabled:opacity-60 text-white text-xs font-display font-bold cursor-pointer"
+              >
+                {creatingVacancy ? 'Generando enlace...' : 'Publicar y Generar Enlace Único'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* Vacantes Activas con Enlace Directo para Enviar por WhatsApp o Correo */}

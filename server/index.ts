@@ -71,20 +71,15 @@ export function createApp(customStore?: DualStoreInstance) {
     res.json({ ok: true, vacancies: enriched });
   });
 
-  // 2. Crear nueva vacante usando EXCLUSIVAMENTE Plantillas Legales Cerradas (Parche Quirúrgico #6)
+  // 2. Crear nueva vacante y generar enlace único compartible
   app.post('/api/vacancies', (req, res) => {
     const { title, roleTemplate, shiftLabel, salaryBand, branches } = req.body || {};
     const validTemplates = ['CAJA_ATENCION', 'ALMACEN_PICKING'];
-    const validShifts = [
-      'Turno Mañana Fijo (7:00 a.m. - 3:45 p.m.)',
-      'Turno Tarde Fijo (2:00 p.m. - 10:30 p.m.)',
-      'Turnos Rotativos Semanales (48h de ley)'
-    ];
 
-    if (!title || !validTemplates.includes(roleTemplate) || !validShifts.includes(shiftLabel)) {
+    if (!title || !String(title).trim() || !validTemplates.includes(roleTemplate) || !shiftLabel) {
       res.status(400).json({
         ok: false,
-        error: 'PLANTILLA_LEGAL_INVALIDA: Solo se permiten filtros objetivos pre-aprobados por legislación laboral.'
+        error: 'Completa el título del puesto, el guion conversacional y el horario.'
       });
       return;
     }
