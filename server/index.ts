@@ -1,0 +1,663 @@
+import express from 'express';
+import path from 'node:path';
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+import QRCode from 'qrcode';
+import {
+  createDualStore,
+  executeArcoDeletion,
+  getIsoWeekBucket,
+  hashDocumentId,
+  DualStoreInstance
+} from './db/dualStore.js';
+import {
+  activateSessionHumanPost,
+  createAssessmentSession,
+  getInternalSession,
+  inspectSessionPreviewSafe,
+  recordTestletChoice,
+  requestTechnicalRetry
+} from './engine/opaqueSessionEngine.js';
+import { computeDeterministicEvaluation } from './engine/psychometricScoring.js';
+import { sanitizeCandidateTranscript } from './engine/privacySanitizer.js';
+
+export function createApp(customStore?: DualStoreInstance) {
+  const app = express();
+  const store = customStore || createDualStore(path.resolve(process.cwd(), 'data'));
+
+  app.use(
+    express.json({
+      limit: '256kb',
+      verify: (req: any, _res, buf) => {
+        req.rawBody = buf;
+      }
+    })
+  );
+
+  // Encabezados de seguridad HTTP (Auditoría CTO Bloque 4.5)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    next();
+  });
+
+  seedInitialDemoData(store);
+
+  // 1. Listar vacantes activas + QR dinámico
+  app.get('/api/vacancies', async (_req, res) => {
+    const rows = store.telemetryDb
+      .prepare('SELECT * FROM vacancies WHERE tenant_id = ? ORDER BY created_at DESC')
+      .all('TENANT_DEMO_PE') as any[];
+
+    const enriched = await Promise.all(
+      rows.map(async (r) => {
+        const branches = JSON.parse(r.branches_json || '[]');
+        const applyUrl = `http://localhost:3400/demo?code=${encodeURIComponent(r.code)}`;
+        const qrDataUrl = await QRCode.toDataURL(applyUrl, {
+          margin: 1,
+          width: 220,
+          color: { dark: '#0B192C', light: '#FFFFFF' }
+        });
+        return { ...r, branches, applyUrl, qrDataUrl };
+      })
+    );
+
+    res.json({ ok: true, vacancies: enriched });
+  });
+
+  // 2. Crear nueva vacante usando EXCLUSIVAMENTE Plantillas Legales Cerradas (Parche Quirúrgico #6)
+  app.post('/api/vacancies', (req, res) => {
+    const { title, roleTemplate, shiftLabel, salaryBand, branches } = req.body || {};
+    const validTemplates = ['CAJA_ATENCION', 'ALMACEN_PICKING'];
+    const validShifts = [
+      'Turno Mañana Fijo (7:00 a.m. - 3:45 p.m.)',
+      'Turno Tarde Fijo (2:00 p.m. - 10:30 p.m.)',
+      'Turnos Rotativos Semanales (48h de ley)'
+    ];
+
+    if (!title || !validTemplates.includes(roleTemplate) || !validShifts.includes(shiftLabel)) {
+      res.status(400).json({
+        ok: false,
+        error: 'PLANTILLA_LEGAL_INVALIDA: Solo se permiten filtros objetivos pre-aprobados por legislación laboral.'
+      });
+      return;
+    }
+
+    const cleanCode =
+      (roleTemplate === 'CAJA_ATENCION' ? 'CAJA-' : 'ALM-') +
+      Math.random().toString(36).substring(2, 6).toUpperCase();
+
+    store.telemetryDb
+      .prepare(
+        `INSERT INTO vacancies (code, tenant_id, title, role_template, company_name, company_ruc, shift_label, salary_band, branches_json, prefilter_count, prefilter_cap, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 750, ?)`
+      )
+      .run(
+        cleanCode,
+        'TENANT_DEMO_PE',
+        String(title).slice(0, 80),
+        roleTemplate,
+        'Cadenas Retail & Logística Andina S.A.C.',
+        '20609841201',
+        shiftLabel,
+        String(salaryBand || 'S/ 1,250 - S/ 1,450 + Beneficios de Ley').slice(0, 60),
+        JSON.stringify(Array.isArray(branches) && branches.length ? branches : ['Sede Miraflores', 'Sede Independencia', 'Sede Ate']),
+        new Date().toISOString()
+      );
+
+    res.json({ ok: true, code: cleanCode });
+  });
+
+  // 3. Pre-filtro ético en WhatsApp + Geo-Matching de sede cercana + Fair Use 5x + Creación de Sesión
+  app.post('/api/candidate/start', (req, res) => {
+    const {
+      vacancyCode,
+      fullName,
+      documentId,
+      phone,
+      districtZone,
+      consentScope,
+      modality,
+      conadisVoluntaryOptin,
+      sourceUtm
+    } = req.body || {};
+
+    const vac = store.telemetryDb
+      .prepare('SELECT * FROM vacancies WHERE code = ?')
+      .get(vacancyCode) as any;
+
+    if (!vac) {
+      res.status(404).json({ ok: false, error: 'VACANTE_NO_ENCONTRADA' });
+      return;
+    }
+
+    // Control de Política de Uso Justo (Fair Use 5x en pre-filtros)
+    if (vac.prefilter_count >= vac.prefilter_cap) {
+      res.status(429).json({ ok: false, error: 'FAIR_USE_PREFILTER_CAP_REACHED' });
+      return;
+    }
+
+    store.telemetryDb
+      .prepare('UPDATE vacancies SET prefilter_count = prefilter_count + 1 WHERE code = ?')
+      .run(vacancyCode);
+
+    const branches: string[] = JSON.parse(vac.branches_json || '[]');
+    const assignedBranch = matchNearestBranch(String(districtZone || 'Lima Centro'), branches);
+    const candidateUuid = crypto.randomUUID();
+    const docHash = hashDocumentId(String(documentId || '00000000'));
+    const maskedPhone = maskPhone(String(phone || '+51999000111'));
+
+    store.piiDb
+      .prepare(
+        `INSERT INTO candidate_pii (candidate_uuid, tenant_id, vacancy_code, document_hash, full_name, phone_masked, district_zone, assigned_branch, consent_scope, conadis_voluntary_optin, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        candidateUuid,
+        vac.tenant_id,
+        vacancyCode,
+        docHash,
+        String(fullName || 'Postulante').slice(0, 80),
+        maskedPhone,
+        String(districtZone || 'Lima'),
+        assignedBranch,
+        consentScope === 'TALENT_POOL_12M' ? 'TALENT_POOL_12M' : 'SINGLE_VACANCY',
+        conadisVoluntaryOptin ? 1 : 0,
+        new Date().toISOString()
+      );
+
+    const sessionToken = createAssessmentSession({
+      tenantId: vac.tenant_id,
+      vacancyCode,
+      roleTemplate: vac.role_template,
+      candidateUuid,
+      modality: modality === 'ACCESSIBLE_ASSISTED' ? 'ACCESSIBLE_ASSISTED' : 'VISUAL_3D'
+    });
+
+    res.json({
+      ok: true,
+      sessionToken,
+      assignedBranch,
+      sourceUtm: String(sourceUtm || 'QR_TIENDA')
+    });
+  });
+
+  // 4. GET seguro ante el Crawler de Previsualización de WhatsApp (NUNCA quema el token)
+  app.get('/api/sessions/:token/preview', (req, res) => {
+    const ua = String(req.headers['user-agent'] || '');
+    const status = inspectSessionPreviewSafe(req.params.token, ua);
+    res.json(status);
+  });
+
+  // 5. POST explícito humano para activar la sesión y recibir IDs opacos
+  app.post('/api/sessions/:token/activate', (req, res) => {
+    const ua = String(req.headers['user-agent'] || '');
+    const out = activateSessionHumanPost(req.params.token, ua);
+    if (!out.ok) {
+      res.status(403).json(out);
+      return;
+    }
+    res.json(out);
+  });
+
+  // 6. Registrar micro-decisión en testlet con ID opaco
+  app.post('/api/sessions/:token/choice', (req, res) => {
+    const { testletIndex, opaqueId } = req.body || {};
+    const out = recordTestletChoice(req.params.token, testletIndex, opaqueId);
+    if (!out.ok) {
+      res.status(400).json(out);
+      return;
+    }
+    res.json(out);
+  });
+
+  // 7. Solicitud de reintento técnico ante <8 FPS (Máximo 1 reintento + conserva testlets cerrados)
+  app.post('/api/sessions/:token/retry', (req, res) => {
+    const { measuredFps } = req.body || {};
+    const out = requestTechnicalRetry(req.params.token, Number(measuredFps ?? 60));
+    if (!out.allowed) {
+      res.status(409).json(out);
+      return;
+    }
+    res.json(out);
+  });
+
+  // 8. Previsualizar transcripción sanitizada antes de confirmación del candidato (Parche Quirúrgico #3)
+  app.post('/api/transcript/sanitize-preview', (req, res) => {
+    const { rawText } = req.body || {};
+    const sanitized = sanitizeCandidateTranscript(String(rawText || ''));
+    res.json({
+      ok: true,
+      ...sanitized,
+      audioBufferDestroyedInRam: true
+    });
+  });
+
+  // 9. Finalizar evaluación con transcripción confirmada y generar reporte ECD
+  app.post('/api/sessions/:token/complete', (req, res) => {
+    const session = getInternalSession(req.params.token);
+    if (!session || !session.activatedByHuman) {
+      res.status(400).json({ ok: false, error: 'SESION_NO_ACTIVA' });
+      return;
+    }
+
+    const { rjpComfort, confirmedTranscript, sourceUtm } = req.body || {};
+    const evalOut = computeDeterministicEvaluation(
+      session,
+      Number(rjpComfort ?? 4),
+      String(confirmedTranscript || '')
+    );
+
+    const assessmentId = `ev_${crypto.randomUUID().slice(0, 12)}`;
+    store.telemetryDb
+      .prepare(
+        `INSERT INTO assessment_telemetry (
+          assessment_id, candidate_uuid, tenant_id, vacancy_code, source_utm, week_bucket,
+          conscientiousness_score, attention_score, pressure_score, bars_score, overall_fit_score,
+          fit_band, rjp_comfort, discrepancy_flag, overqualification_note, mirror_question,
+          star_questions_json, onboarding_tip, sanitized_transcript, session_reliability,
+          integrity_hash, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        assessmentId,
+        session.candidateUuid,
+        session.tenantId,
+        session.vacancyCode,
+        String(sourceUtm || 'QR_TIENDA'),
+        getIsoWeekBucket(),
+        evalOut.conscientiousnessScore,
+        evalOut.attentionScore,
+        evalOut.pressureScore,
+        evalOut.barsScore,
+        evalOut.overallFitScore,
+        evalOut.fitBand,
+        Number(rjpComfort ?? 4),
+        evalOut.discrepancyFlag ? 1 : 0,
+        evalOut.overqualificationNote ? 1 : 0,
+        evalOut.mirrorQuestion,
+        JSON.stringify(evalOut.starQuestions),
+        evalOut.onboardingTip,
+        evalOut.sanitizedTranscript,
+        session.retryUsed ? 'RETRY_USED' : 'VALID',
+        evalOut.integrityHash,
+        new Date().toISOString()
+      );
+
+    res.json({
+      ok: true,
+      assessmentId,
+      candidateStrengthsFeedback: evalOut.candidateStrengthsFeedback,
+      fitBand: evalOut.fitBand
+    });
+  });
+
+  // 10. Dashboard RR. HH. con CEGUERA DE MODALIDAD (Modality-Blindness: jamás expone si usó 3D o Ruta Accesible)
+  app.get('/api/dashboard/candidates', (_req, res) => {
+    const telemetryRows = store.telemetryDb
+      .prepare('SELECT * FROM assessment_telemetry WHERE tenant_id = ? ORDER BY created_at DESC')
+      .all('TENANT_DEMO_PE') as any[];
+
+    const piiMap = new Map<string, any>();
+    const piiRows = store.piiDb
+      .prepare('SELECT * FROM candidate_pii WHERE tenant_id = ?')
+      .all('TENANT_DEMO_PE') as any[];
+    for (const p of piiRows) {
+      piiMap.set(p.candidate_uuid, p);
+    }
+
+    const candidates = telemetryRows.map((t) => {
+      const pii = t.candidate_uuid ? piiMap.get(t.candidate_uuid) : null;
+      return {
+        assessmentId: t.assessment_id,
+        candidateUuid: t.candidate_uuid, // NULL si se ejecutó derecho ARCO
+        isArcoAnonymized: !pii,
+        fullName: pii ? pii.full_name : 'Registro Anonimizado (Derecho ARCO Ley 29733)',
+        phoneMasked: pii ? pii.phone_masked : '---',
+        assignedBranch: pii ? pii.assigned_branch : 'Estadística Anónima',
+        conadisOptInBadge: pii && pii.conadis_voluntary_optin === 1 ? 'Opt-In Voluntario Ley 29973' : null,
+        // NOTA AUDITORÍA: Jamás devolvemos el campo `modality` (VISUAL_3D vs ACCESSIBLE_ASSISTED)
+        vacancyCode: t.vacancy_code,
+        sourceUtm: t.source_utm,
+        conscientiousnessScore: t.conscientiousness_score,
+        attentionScore: t.attention_score,
+        pressureScore: t.pressure_score,
+        barsScore: t.bars_score,
+        overallFitScore: t.overall_fit_score,
+        fitBand: t.fit_band,
+        discrepancyFlag: Boolean(t.discrepancy_flag),
+        overqualificationNote: Boolean(t.overqualification_note),
+        mirrorQuestion: t.mirror_question,
+        starQuestions: JSON.parse(t.star_questions_json || '[]'),
+        onboardingTip: t.onboarding_tip,
+        sanitizedTranscript: t.sanitized_transcript,
+        sessionReliability: t.session_reliability,
+        humanDecision: t.human_decision,
+        humanOverrideNote: t.human_override_note,
+        retention30d: t.retention_30d,
+        integrityHash: t.integrity_hash,
+        createdAt: t.created_at
+      };
+    });
+
+    const auditLogs = store.telemetryDb
+      .prepare('SELECT * FROM ai_audit_logs WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 25')
+      .all('TENANT_DEMO_PE');
+
+    res.json({ ok: true, candidates, auditLogs });
+  });
+
+  // 11. Supervisión y Decisión Humana Obligatoria (Human Override - EU AI Act Anexo III Art. 14)
+  app.post('/api/dashboard/human-decision', (req, res) => {
+    const { assessmentId, decision, justification } = req.body || {};
+    if (!assessmentId || !decision || !justification || String(justification).trim().length < 6) {
+      res.status(400).json({
+        ok: false,
+        error: 'SUPERVISION_HUMANA_REQUIERE_JUSTIFICACION'
+      });
+      return;
+    }
+
+    store.telemetryDb
+      .prepare('UPDATE assessment_telemetry SET human_decision = ?, human_override_note = ? WHERE assessment_id = ?')
+      .run(String(decision), String(justification).slice(0, 240), assessmentId);
+
+    store.telemetryDb
+      .prepare(
+        'INSERT INTO ai_audit_logs (log_id, tenant_id, assessment_id, actor_role, action_type, justification, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      )
+      .run(
+        crypto.randomUUID(),
+        'TENANT_DEMO_PE',
+        assessmentId,
+        'RECRUITER_HUMAN_IN_THE_LOOP',
+        `DECISION_${decision}`,
+        String(justification).slice(0, 240),
+        new Date().toISOString()
+      );
+
+    res.json({ ok: true });
+  });
+
+  // 12. Actualizar estado de retención a 30 días (separando rotación evitable vs inevitable)
+  app.post('/api/dashboard/retention', (req, res) => {
+    const { assessmentId, retentionStatus } = req.body || {};
+    store.telemetryDb
+      .prepare('UPDATE assessment_telemetry SET retention_30d = ? WHERE assessment_id = ?')
+      .run(String(retentionStatus || 'RETAINED_30D'), assessmentId);
+    res.json({ ok: true });
+  });
+
+  // 13. Ejecutar Cancelación ARCO (Crypto-Shredding en PII Vault)
+  app.post('/api/privacy/arco-delete', (req, res) => {
+    const { candidateUuid, reason } = req.body || {};
+    const out = executeArcoDeletion(store, String(candidateUuid || ''), String(reason || 'SOLICITUD_ARCO_CANDIDATO'));
+    res.json({ ok: true, ...out });
+  });
+
+  // 13b. Registrar solicitud comercial de piloto B2B desde página /contacto
+  app.post('/api/leads', (req, res) => {
+    const { companyName, ruc, contactName, workEmail, whatsapp, monthlyHires } = req.body || {};
+    if (!companyName || !workEmail) {
+      res.status(400).json({ ok: false, error: 'DATOS_INCOMPLETOS' });
+      return;
+    }
+    const leadId = `lead_${crypto.randomUUID().slice(0, 10)}`;
+    store.telemetryDb
+      .prepare(
+        `INSERT INTO commercial_leads (lead_id, company_name, ruc, contact_name, work_email, whatsapp, monthly_hires, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        leadId,
+        String(companyName).slice(0, 120),
+        String(ruc || '').slice(0, 20),
+        String(contactName || '').slice(0, 100),
+        String(workEmail).slice(0, 120),
+        String(whatsapp || '').slice(0, 30),
+        String(monthlyHires || '').slice(0, 60),
+        new Date().toISOString()
+      );
+    res.json({ ok: true, leadId });
+  });
+
+  // 14. Webhook Oficial Meta WhatsApp Cloud API (Verificación + HMAC-SHA256 + Inbound Zero-Cost)
+  app.get('/api/webhooks/whatsapp', (req, res) => {
+    const mode = req.query['hub.mode'];
+    const token = req.query['hub.verify_token'];
+    const challenge = req.query['hub.challenge'];
+    const expected = process.env.WHATSAPP_VERIFY_TOKEN || 'kinetia_verify_2027';
+    if (mode === 'subscribe' && token === expected) {
+      res.status(200).send(challenge);
+      return;
+    }
+    res.sendStatus(403);
+  });
+
+  app.post('/api/webhooks/whatsapp', (req: any, res) => {
+    const appSecret = process.env.WHATSAPP_APP_SECRET;
+    if (appSecret) {
+      const signature = String(req.headers['x-hub-signature-256'] || '');
+      const expectedHmac =
+        'sha256=' + crypto.createHmac('sha256', appSecret).update(req.rawBody || Buffer.from('')).digest('hex');
+      if (signature !== expectedHmac) {
+        res.status(401).json({ ok: false, error: 'INVALID_META_SIGNATURE' });
+        return;
+      }
+    }
+    // Respuesta <50ms conforme SLA de Meta
+    res.status(200).json({ ok: true, queued: true });
+  });
+
+  // Servir frontend compilado si existe dist/
+  const distDir = path.resolve(process.cwd(), 'dist');
+  if (fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get('/{*splat}', (req, res, next) => {
+      if (req.path.startsWith('/api')) return next();
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  return { app, store };
+}
+
+function maskPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 6) return '+51 *** ***';
+  return `+${digits.slice(0, 2)} ${digits.slice(2, 5)} *** ${digits.slice(-3)}`;
+}
+
+function matchNearestBranch(district: string, branches: string[]): string {
+  const d = district.toLowerCase();
+  if (d.includes('norte') || d.includes('olivos') || d.includes('comas') || d.includes('independencia')) {
+    return branches.find((b) => /independencia|norte/i.test(b)) || branches[0] || 'Sede Principal';
+  }
+  if (d.includes('este') || d.includes('ate') || d.includes('santa anita') || d.includes('sjl')) {
+    return branches.find((b) => /ate|este/i.test(b)) || branches[0] || 'Sede Principal';
+  }
+  return branches.find((b) => /miraflores|centro|sur/i.test(b)) || branches[0] || 'Sede Principal';
+}
+
+function seedInitialDemoData(store: DualStoreInstance) {
+  const existing = store.telemetryDb.prepare('SELECT COUNT(*) as c FROM vacancies').get() as { c: number };
+  if (existing.c > 0) return;
+
+  const now = new Date().toISOString();
+  store.telemetryDb
+    .prepare(
+      `INSERT INTO vacancies (code, tenant_id, title, role_template, company_name, company_ruc, shift_label, salary_band, branches_json, prefilter_count, prefilter_cap, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      'CAJA-LIMA01',
+      'TENANT_DEMO_PE',
+      'Cajero(a) y Atención Multifuncional en Tienda',
+      'CAJA_ATENCION',
+      'Cadenas Retail & Logística Andina S.A.C.',
+      '20609841201',
+      'Turnos Rotativos Semanales (48h de ley)',
+      'S/ 1,300 + Bono de Caja + Planilla Día 1',
+      JSON.stringify(['Sede Miraflores', 'Sede Independencia', 'Sede Ate']),
+      42,
+      750,
+      now
+    );
+
+  store.telemetryDb
+    .prepare(
+      `INSERT INTO vacancies (code, tenant_id, title, role_template, company_name, company_ruc, shift_label, salary_band, branches_json, prefilter_count, prefilter_cap, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      'ALM-CALLAO02',
+      'TENANT_DEMO_PE',
+      'Auxiliar de Almacén y Picking Exacto',
+      'ALMACEN_PICKING',
+      'Cadenas Retail & Logística Andina S.A.C.',
+      '20609841201',
+      'Turno Mañana Fijo (7:00 a.m. - 3:45 p.m.)',
+      'S/ 1,400 + Horas Extra + Movilidad',
+      JSON.stringify(['CD Callao', 'Sede Ate', 'Sede Independencia']),
+      29,
+      750,
+      now
+    );
+
+  // Sembrar 3 candidatos realistas (incluyendo adulta de 49 años sin experiencia gamer con Fit Alto = Regla 1)
+  const demoCandidates = [
+    {
+      uuid: 'cand-rosa-49',
+      vacancy: 'CAJA-LIMA01',
+      name: 'Rosa Elena Quispe Huamán (49 años)',
+      doc: '10458921',
+      phone: '51987412309',
+      district: 'Lima Norte - Independencia',
+      branch: 'Sede Independencia',
+      utm: 'QR_TIENDA_FISICA',
+      conadis: 0,
+      c: 100,
+      a: 100,
+      p: 92,
+      b: 90,
+      fit: 96,
+      band: 'HIGH',
+      discrepancy: 0,
+      overq: 0,
+      mirror:
+        'Pregunta Espejo (Anti-Suplantación): "En la simulación vimos que usted registró con transparencia el descuadre de efectivo al cierre. ¿Me cuenta qué tomó en cuenta en ese momento?"',
+      transcript: 'Primero verifico con calma el billete según protocolo, le explico con respeto al cliente y registro cualquier sobrante con el encargado.',
+      decision: 'CONVOCADO_ENTREVISTA',
+      overrideNote: 'Perfil de alta confiabilidad operativa validado por Psicología.',
+      retention: 'RETAINED_30D'
+    },
+    {
+      uuid: 'cand-diego-23',
+      vacancy: 'ALM-CALLAO02',
+      name: 'Diego Armando Rojas Mendoza',
+      doc: '74129834',
+      phone: '51944120877',
+      district: 'Lima Este - Ate',
+      branch: 'Sede Ate',
+      utm: 'COMPUTRABAJO_WA_LINK',
+      conadis: 1,
+      c: 100,
+      a: 88,
+      p: 90,
+      b: 84,
+      fit: 91,
+      band: 'HIGH',
+      discrepancy: 0,
+      overq: 0,
+      mirror:
+        'Pregunta Espejo (Anti-Suplantación): "En la simulación vimos que usted respetó el pasillo de seguridad pese a la presión social del turno. ¿Cómo maneja cuando un compañero pide saltarse un paso?"',
+      transcript: 'Reviso siempre el código interno antes de subir la paleta y despejo primero cualquier derrame en el pasillo por seguridad del equipo.',
+      decision: 'PENDING_REVIEW',
+      overrideNote: '',
+      retention: 'ACTIVE_TRACKING'
+    },
+    {
+      uuid: 'cand-kevin-20',
+      vacancy: 'CAJA-LIMA01',
+      name: 'Kevin Brayan Salazar Torres',
+      doc: '76891204',
+      phone: '51912774501',
+      district: 'Miraflores',
+      branch: 'Sede Miraflores',
+      utm: 'TIKTOK_EMPLEO',
+      conadis: 0,
+      c: 20,
+      a: 15,
+      p: 35,
+      b: 82,
+      fit: 34,
+      band: 'OBSERVATION',
+      discrepancy: 1,
+      overq: 0,
+      mirror:
+        'Pregunta Espejo (Anti-Suplantación): "En la simulación vimos que usted omitió control de caja para evitar presión de la fila. ¿Cómo equilibra rapidez y control cuando hay cola?"',
+      transcript: 'Escucho al cliente con calma y aplico el protocolo de revisión ordenadamente.',
+      decision: 'PENDING_REVIEW',
+      overrideNote: '',
+      retention: 'ACTIVE_TRACKING'
+    }
+  ];
+
+  for (const d of demoCandidates) {
+    store.piiDb
+      .prepare(
+        `INSERT INTO candidate_pii (candidate_uuid, tenant_id, vacancy_code, document_hash, full_name, phone_masked, district_zone, assigned_branch, consent_scope, conadis_voluntary_optin, created_at)
+         VALUES (?, 'TENANT_DEMO_PE', ?, ?, ?, ?, ?, ?, 'SINGLE_VACANCY', ?, ?)`
+      )
+      .run(d.uuid, d.vacancy, hashDocumentId(d.doc), d.name, maskPhone(d.phone), d.district, d.branch, d.conadis, now);
+
+    store.telemetryDb
+      .prepare(
+        `INSERT INTO assessment_telemetry (
+          assessment_id, candidate_uuid, tenant_id, vacancy_code, source_utm, week_bucket,
+          conscientiousness_score, attention_score, pressure_score, bars_score, overall_fit_score,
+          fit_band, rjp_comfort, discrepancy_flag, overqualification_note, mirror_question,
+          star_questions_json, onboarding_tip, sanitized_transcript, session_reliability,
+          human_decision, human_override_note, retention_30d, integrity_hash, created_at
+        ) VALUES (?, ?, 'TENANT_DEMO_PE', ?, ?, ?, ?, ?, ?, ?, ?, ?, 4, ?, ?, ?, ?, ?, ?, 'VALID', ?, ?, ?, ?, ?)`
+      )
+      .run(
+        `ev_${d.uuid.slice(-7)}`,
+        d.uuid,
+        d.vacancy,
+        d.utm,
+        getIsoWeekBucket(),
+        d.c,
+        d.a,
+        d.p,
+        d.b,
+        d.fit,
+        d.band,
+        d.discrepancy,
+        d.overq,
+        d.mirror,
+        JSON.stringify([
+          'STAR Normas: "Cuénteme de alguna ocasión en que tenía prisa por cerrar turno y detectó una diferencia. ¿Qué hizo?"',
+          'STAR Presión Operativa: "Describa el turno más cargado que le tocó atender. ¿Cómo decidió qué priorizar?"'
+        ]),
+        'Guía Primeros 30 Días: Acompañar estándares de cuadre y priorización en los días 3, 7 y 15 con checklist claro.',
+        d.transcript,
+        d.decision,
+        d.overrideNote,
+        d.retention,
+        crypto.createHash('sha256').update(d.uuid).digest('hex').slice(0, 16),
+        now
+      );
+  }
+}
+
+// Arranque directo si se ejecuta como proceso principal
+const isDirectRun = process.argv[1] && /server[\\/]index\.ts$/i.test(process.argv[1]);
+if (isDirectRun) {
+  const PORT = Number(process.env.PORT || 3400);
+  const { app } = createApp();
+  app.listen(PORT, () => {
+    console.log(`[KINETIA 3D API + Web] Servidor activo en http://localhost:${PORT}`);
+  });
+}

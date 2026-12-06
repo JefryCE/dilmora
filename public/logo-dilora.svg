@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="dlGradTop" x1="20" y1="14" x2="100" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="dlGradLeft" x1="18" y1="38" x2="60" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B192C"/>
+      <stop offset="100%" stop-color="#1E3A5F"/>
+    </linearGradient>
+    <linearGradient id="dlGradRight" x1="60" y1="40" x2="102" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#3730A3"/>
+    </linearGradient>
+  </defs>
+  <polygon points="60,12 104,37 60,62 16,37" fill="url(#dlGradTop)"/>
+  <polygon points="16,37 60,62 60,108 16,83" fill="url(#dlGradLeft)"/>
+  <polygon points="60,62 104,37 104,83 60,108" fill="url(#dlGradRight)"/>
+  <path d="M40 42 V78 C58 78 76 70 76 58 C76 46 58 42 40 42 Z" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="82" cy="38" r="5.5" fill="#FFFFFF"/>
+</svg>
