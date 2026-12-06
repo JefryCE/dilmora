@@ -4,7 +4,7 @@ import { AmbientLightSectionBg, ScrollReveal } from './MotionEffects';
 
 /**
  * Imán Interactivo de Retención ("Dwell Time Magnet") en la Portada:
- * Reto Ejecutivo de 15 Segundos — Dos CVs idénticos vs. Realidad Conductual 3D
+ * Reto Ejecutivo de 15 Segundos — Dos CVs idénticos vs. Evaluación Conversacional IA
  */
 export const ExecutiveHiringChallenge: React.FC<{ onLaunchFullDemo: () => void }> = ({
   onLaunchFullDemo
@@ -35,7 +35,7 @@ export const ExecutiveHiringChallenge: React.FC<{ onLaunchFullDemo: () => void }
                 Dos CVs idénticos para tu tienda. ¿A quién contratarías hoy?
               </h2>
               <p className="text-sm text-slate-300">
-                Haz clic en uno de los dos postulantes guiándote por su currículum tradicional y activa el escáner conductual 3D para descubrir qué ocurrió al Día 90.
+                Haz clic en uno de los dos postulantes guiándote por su currículum tradicional y activa el análisis conversacional IA para descubrir qué ocurrió al Día 90.
               </p>
             </div>
 
@@ -105,7 +105,7 @@ export const ExecutiveHiringChallenge: React.FC<{ onLaunchFullDemo: () => void }
                     <span>Abandonó el Día 19</span>
                   </div>
                   <p className="text-slate-200 leading-relaxed">
-                    En la simulación 3D omitió controles de caja ante la prisa, marcó incomodidad alta con turnos rotativos (1/5) y vivía a 2h 20m del local. <strong>Pérdida real: S/ 1,950.</strong>
+                    En la evaluación conversacional omitió controles de caja ante la prisa, marcó baja afinidad con turnos rotativos (1/5) y vivía a 2h 20m del local. <strong>Pérdida real: S/ 1,950.</strong>
                   </p>
                 </div>
               )}

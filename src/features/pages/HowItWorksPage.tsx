@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  QrCode,
+  Link2,
   Smartphone,
   UserCheck,
   MapPin,
@@ -21,13 +21,13 @@ import { AITalentMatchingPipeline } from '../../components/AITalentMatchingPipel
 const DUAL_STEPS = [
   {
     num: '01',
-    short: '1. Captación QR',
-    icon: QrCode,
-    title: 'Activación instantánea en vitrina y bolsas de empleo',
+    short: '1. Enlace Directo',
+    icon: Link2,
+    title: 'Envío de enlace único por WhatsApp, correo o portales de empleo',
     candidateView:
-      'El postulante pasa frente a tu tienda o ve tu anuncio en internet, escanea el código QR con su cámara y se abre su WhatsApp listo para postular sin crear cuentas ni contraseñas.',
+      'El postulante recibe el enlace por WhatsApp o correo electrónico, lo abre desde su celular o computadora e inicia la conversación al instante sin descargar apps ni crear contraseñas.',
     hrView:
-      'Tu equipo crea la vacante en 2 minutos, descarga el afiche PDF con código QR único por local y visualiza en tiempo real qué canal atrae candidatos con mayor retención.'
+      'Tu equipo crea la vacante en 1 minuto y obtiene un enlace listo para compartir con plantillas pre-redactadas para WhatsApp y correo corporativo.'
   },
   {
     num: '02',
@@ -35,44 +35,44 @@ const DUAL_STEPS = [
     icon: MapPin,
     title: 'Pre-filtrado horario y asignación al local más cercano',
     candidateView:
-      'En 60 segundos confirma su conformidad con el turno y selecciona su zona de residencia, quedando ubicado automáticamente en la tienda más próxima a su hogar.',
+      'En segundos confirma su disponibilidad de turno y selecciona su zona de residencia, quedando ubicado automáticamente en la sucursal más próxima a su hogar.',
     hrView:
-      'Se descartan sin esfuerzo manual quienes no disponen del horario requerido y se reduce de raíz la deserción temprana causada por viajes de más de 2 horas.'
+      'El asistente IA descarta sin esfuerzo manual a quienes no cuentan con disponibilidad horaria y previene la deserción causada por traslados excesivos.'
   },
   {
     num: '03',
-    short: '3. Simulación 3D',
+    short: '3. Entrevista IA',
     icon: Smartphone,
-    title: 'Casos cotidianos del puesto en 3D de un solo toque',
+    title: 'Casos cotidianos del puesto, documentos y agendamiento en chat',
     candidateView:
-      'Realiza 3 toques de práctica sin reloj y resuelve 3 micro-situaciones realistas de caja o almacén en formato vertical, recibiendo al final un resumen positivo de sus fortalezas.',
+      'Responde en lenguaje sencillo 3 situaciones reales de tienda o almacén, confirma sus documentos vigentes y elige el horario disponible para su entrevista presencial.',
     hrView:
-      'El motor psicométrico cuantifica objetivamente responsabilidad, exactitud al detalle, serenidad en horas punta y afinidad realista con el ritmo del trabajo.'
+      'El motor conversacional evalúa responsabilidad, exactitud, manejo de horas punta y entrega la cita ya agendada junto al estado documental.'
   },
   {
     num: '04',
     short: '4. Decisión RR. HH.',
     icon: UserCheck,
-    title: 'Terna lista y Guía de Entrevista Estructurada',
+    title: 'Terna lista, agenda confirmada y Guía de Entrevista STAR',
     candidateView:
-      'Recibe notificación oportuna en su mismo chat cuando avanza a entrevista presencial, eliminando la incertidumbre de los procesos tradicionales.',
+      'Recibe confirmación inmediata de su cita y un resumen constructivo de sus fortalezas, mejorando la experiencia con tu marca empleadora.',
     hrView:
-      'Tu reclutador entrevista solo al top compatible, contando con preguntas específicas sobre las decisiones que tomó ese postulante en la simulación y consejos para sus primeros 30 días.'
+      'Tu reclutador entrevista solo a candidatos filtrados y puntuales, con preguntas específicas basadas en sus respuestas y reportes descargables en Excel o PDF.'
   }
 ];
 
 const FAQS = [
   {
     q: '¿Los candidatos mayores de 45 años o con celulares económicos pueden completarlo sin dificultad?',
-    a: 'Sí. La interfaz carga en menos de 2 segundos en formato vertical, utiliza botones amplios de un solo toque sin controles de videojuegos e incluye una calibración inicial sin límite de tiempo.'
+    a: 'Sí. Al no usar gráficos pesados ni descargas, el enlace abre al instante como un chat guiado con botones claros en cualquier teléfono o computadora.'
   },
   {
-    q: '¿Necesitamos integrar servidores con nuestro departamento de TI para arrancar?',
-    a: 'No. Puedes operar desde el primer día desde tu navegador web con enlaces directos y códigos QR. Cuando desees conectar SAP, Buk o Rankmi, disponemos de API y exportación directa a Excel.'
+    q: '¿Cómo envía mi equipo de selección la evaluación a los postulantes?',
+    a: 'Cada vacante genera un enlace único con botones de un clic para copiarlo, enviarlo directo por WhatsApp o abrir tu correo con la invitación ya redactada.'
   },
   {
-    q: '¿Cómo impiden que las respuestas se filtren en redes sociales como pasa con los tests clásicos?',
-    a: 'Cada sesión genera combinaciones dinámicas en servidor e incorpora una pregunta personalizada para validar en entrevista presencial qué razonamiento aplicó el candidato.'
+    q: '¿Cómo impiden que las respuestas se copien como pasa con los tests tradicionales?',
+    a: 'Cada sesión rota variantes dinámicas de casos reales del puesto e incluye una Pregunta Espejo personalizada para validar su criterio en la entrevista presencial.'
   },
   {
     q: '¿Cumple con la Ley de Protección de Datos Personales (Ley N.° 29733) y leyes de inclusión?',
@@ -274,7 +274,7 @@ export const HowItWorksPage: React.FC = () => {
             onClick={() => navigate('/demo')}
             className="group btn-shine px-7 py-4 rounded-xl bg-[#00A878] hover:bg-[#047857] text-white font-display font-bold text-sm inline-flex items-center gap-2 shadow-lg cursor-pointer"
           >
-            Probar Simulación en Vivo Ahora
+            Probar Asistente IA Ahora
             <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1" />
           </button>
         </ScrollReveal>

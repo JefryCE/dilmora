@@ -302,7 +302,7 @@ export const FloatingQuickDock: React.FC<FloatingQuickDockProps> = ({ currentPat
         className="px-3 py-1.5 rounded-xl hover:bg-white/10 font-semibold flex items-center gap-1.5 transition cursor-pointer"
       >
         <PlayCircle className="w-3.5 h-3.5 text-[#34D399]" />
-        Simulador 3D
+        Asistente IA
       </button>
       <button
         type="button"

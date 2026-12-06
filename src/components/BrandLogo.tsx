@@ -67,7 +67,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         </div>
         {showSub && (
           <span className={`text-[11px] font-medium mt-0.5 ${darkText ? 'text-slate-500' : 'text-slate-300'}`}>
-            Talent Intelligence 3D
+            Conversational Talent AI
           </span>
         )}
       </div>

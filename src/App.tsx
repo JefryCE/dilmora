@@ -208,7 +208,7 @@ const MultiPageShell: React.FC = () => {
             <div className="space-y-2 max-w-md">
               <BrandLogo size="lg" darkText={false} showSub />
               <p className="text-xs sm:text-sm text-slate-400 leading-relaxed pt-1">
-                Inteligencia artificial y psicometría conductual 3D aplicada a Recursos Humanos para construir equipos operativos estables y de alto desempeño.
+                Agente de reclutamiento conversacional con IA para filtrar postulantes, evaluar criterio operativo, verificar documentos y agendar entrevistas desde un enlace único.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
@@ -263,7 +263,7 @@ const MultiPageShell: React.FC = () => {
                     onClick={() => go('/demo')}
                     className="hover:text-emerald-300 hover:translate-x-1 transition-all cursor-pointer"
                   >
-                    Simulador Móvil WhatsApp + 3D
+                    Asistente Conversacional IA en Vivo
                   </button>
                 </li>
                 <li>
@@ -320,7 +320,7 @@ const MultiPageShell: React.FC = () => {
 
           <div className="mt-10 pt-6 border-t border-white/10 flex flex-wrap items-center justify-between gap-4 text-[11px] text-slate-500">
             <span>© {new Date().getFullYear()} DILORA. Todos los derechos reservados.</span>
-            <span className="font-mono-code text-slate-400">DILORA · AI & 3D Talent Intelligence</span>
+            <span className="font-mono-code text-slate-400">DILORA · Conversational AI Recruiting</span>
           </div>
         </div>
       </footer>

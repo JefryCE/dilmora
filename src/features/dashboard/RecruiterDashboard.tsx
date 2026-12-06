@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  QrCode,
+  Link2,
+  Copy,
+  Send,
+  Mail,
+  Calendar,
+  FileCheck2,
   ShieldAlert,
   UserCheck,
   Trash2,
@@ -51,7 +56,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [lastSync, setLastSync] = useState<string>(() => new Date().toLocaleTimeString());
   const [toastMsg, setToastMsg] = useState<string>('');
-  const [posterVacancy, setPosterVacancy] = useState<any | null>(null);
+  const [shareVacancyModal, setShareVacancyModal] = useState<any | null>(null);
 
   // Supervisión Humana Obligatoria
   const [overrideTarget, setOverrideTarget] = useState<string | null>(null);
@@ -140,6 +145,8 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
       'Candidato',
       'Vacante',
       'Sede Cercana',
+      'Cita Agendada',
+      'Documentos Declarados',
       'Canal',
       'Fit Global',
       'Banda',
@@ -156,6 +163,8 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
       c.fullName,
       c.vacancyCode,
       c.assignedBranch,
+      c.interviewSlot || '',
+      c.docsReady || '',
       c.sourceUtm,
       c.overallFitScore,
       c.fitBand,
@@ -190,6 +199,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
         (c) => `
         <tr>
           <td><strong>${c.fullName}</strong><br/><small>${c.vacancyCode} · ${c.assignedBranch}</small></td>
+          <td>${c.interviewSlot || 'Por coordinar'}<br/><small>${c.docsReady || ''}</small></td>
           <td>${c.overallFitScore}/100 (${c.fitBand})</td>
           <td>Normas ${c.conscientiousnessScore} · Exact. ${c.attentionScore} · Presión ${c.pressureScore}</td>
           <td>${c.humanDecision}${c.humanOverrideNote ? `<br/><small>"${c.humanOverrideNote}"</small>` : ''}</td>
@@ -228,8 +238,9 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
           <thead>
             <tr>
               <th>Postulante / Sede</th>
+              <th>Cita & Documentos</th>
               <th>Ajuste Global</th>
-              <th>Dimensiones 3D</th>
+              <th>Competencias Evaluadas</th>
               <th>Decisión RR. HH.</th>
               <th>Hash</th>
             </tr>
@@ -291,7 +302,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
     if (res.ok) {
       setShowNewVacancy(false);
       await loadAll();
-      showToast(`Vacante ${data.code} creada con afiche QR listo para vitrina.`);
+      showToast(`Vacante ${data.code} creada con enlace único para WhatsApp y correo.`);
     } else {
       showToast(data.error || 'No se pudo crear la vacante.');
     }
@@ -409,7 +420,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                 Panel de Selección e Inteligencia de Talento
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                Analiza métricas de cohorte en tiempo real, filtra candidatos, descarga reportes ejecutivos y gestiona tus códigos QR.
+                Comparte enlaces de postulación por correo o WhatsApp, revisa citas auto-agendadas y descarga reportes ejecutivos.
               </p>
             </div>
 
@@ -450,7 +461,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                 className="btn-shine px-4 py-2.5 rounded-xl bg-[#0B192C] hover:bg-slate-800 text-white font-display font-bold text-xs flex items-center gap-2 shadow-sm cursor-pointer"
               >
                 <PlusCircle className="w-4 h-4 text-[#10B981]" />
-                Crear Vacante + QR
+                Crear Vacante + Enlace
               </button>
             </div>
           </div>
@@ -459,7 +470,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
           <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 text-xs">
             {[
               { id: 'ALL' as const, label: `Resumen & Candidatos (${candidates.length})` },
-              { id: 'VACANCIES' as const, label: `Convocatorias & Afiches QR (${vacancies.length})` },
+              { id: 'VACANCIES' as const, label: `Convocatorias & Enlaces (${vacancies.length})` },
               { id: 'AUDIT' as const, label: `Auditoría & Trazabilidad (${auditLogs.length})` }
             ].map((tab) => (
               <button
@@ -547,7 +558,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                   <BarChart3 className="w-3.5 h-3.5" /> Analítica del Embudo Automatizado
                 </span>
                 <h3 className="font-display font-extrabold text-lg sm:text-xl mt-0.5">
-                  Conversión desde QR / WhatsApp hasta Terna Compatible
+                  Conversión desde Enlace Directo hasta Entrevista Agendada
                 </h3>
               </div>
             </div>
@@ -555,7 +566,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
             <div className="space-y-3 text-xs">
               {[
                 {
-                  stage: '1. Ingresos por QR de Tienda y Enlace WhatsApp',
+                  stage: '1. Apertura de Enlace (Enviado por WhatsApp o Correo)',
                   pct: 100,
                   bar: 'from-slate-400 to-slate-200'
                 },
@@ -565,7 +576,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                   bar: 'from-[#38BDF8] to-[#818CF8]'
                 },
                 {
-                  stage: '3. Micro-Simulación Conductual 3D Completada',
+                  stage: '3. Entrevista IA + Documentos + Cita Agendada',
                   pct: 93.8,
                   bar: 'from-[#10B981] to-[#34D399]'
                 },
@@ -707,7 +718,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Escenario 3D Validado
+              Guion Conversacional IA
             </label>
             <select
               value={newTemplate}
@@ -740,96 +751,160 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
               type="submit"
               className="px-5 py-2.5 rounded-xl bg-[#00A878] hover:bg-[#047857] text-white font-bold cursor-pointer"
             >
-              Publicar y Generar Código QR
+              Publicar y Generar Enlace Único
             </button>
           </div>
         </form>
       )}
 
-      {/* Vacantes Activas con Vista Previa de Afiche Imprimible */}
+      {/* Vacantes Activas con Enlace Directo para Enviar por WhatsApp o Correo */}
       {(activeTab === 'VACANCIES' || showNewVacancy) && (
       <div className="grid md:grid-cols-2 gap-4">
-        {vacancies.map((v) => (
-          <div
-            key={v.code}
-            className="bg-white rounded-2xl border border-slate-200 p-5 flex items-center justify-between gap-4 shadow-2xs hover:border-slate-300 transition"
-          >
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2">
-                <span className="font-mono-code text-xs font-bold px-2.5 py-0.5 rounded-md bg-[#0B192C] text-white">
-                  {v.code}
-                </span>
-                <span className="text-[11px] font-semibold text-slate-500">
-                  Cuota Fair Use: {v.prefilter_count}/{v.prefilter_cap}
-                </span>
-              </div>
-              <h3 className="font-display font-bold text-base text-[#0B192C]">{v.title}</h3>
-              <p className="text-xs text-slate-500">{v.shift_label}</p>
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+        {vacancies.map((v) => {
+          const linkUrl = v.applyUrl || `${window.location.origin}/demo?code=${encodeURIComponent(v.code)}`;
+          return (
+            <div
+              key={v.code}
+              className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-2xs hover:border-slate-300 transition"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono-code text-xs font-bold px-2.5 py-0.5 rounded-md bg-[#0B192C] text-white">
+                      {v.code}
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      Postulaciones: {v.prefilter_count}/{v.prefilter_cap}
+                    </span>
+                  </div>
+                  <h3 className="font-display font-bold text-base text-[#0B192C]">{v.title}</h3>
+                  <p className="text-xs text-slate-500">{v.shift_label}</p>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => onLaunchCandidateForCode(v.code)}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-[#047857] hover:underline cursor-pointer"
+                  className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-[#0B192C] cursor-pointer transition"
                 >
-                  Probar postulación <ExternalLink className="w-3.5 h-3.5" />
+                  Abrir enlace <ExternalLink className="w-3.5 h-3.5" />
                 </button>
+              </div>
+
+              {/* Caja del Enlace Directo */}
+              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2 pl-3">
+                <Link2 className="w-3.5 h-3.5 text-[#00A878] shrink-0" />
+                <span className="font-mono-code text-[11px] text-slate-700 truncate flex-1">{linkUrl}</span>
                 <button
                   type="button"
-                  onClick={() => setPosterVacancy(v)}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-[#4F46E5] hover:underline cursor-pointer"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(linkUrl);
+                    showToast(`Enlace de ${v.code} copiado al portapapeles.`);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-[#0B192C] hover:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <QrCode className="w-3.5 h-3.5" /> Ver Afiche de Tienda
+                  <Copy className="w-3 h-3 text-[#34D399]" />
+                  Copiar
+                </button>
+              </div>
+
+              {/* Acciones Rápidas de Distribución por WhatsApp y Correo */}
+              <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(
+                    v.whatsappShareText || `Postula aquí: ${linkUrl}`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[#047857] font-bold inline-flex items-center gap-1.5 transition"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  Enviar por WhatsApp
+                </a>
+                <a
+                  href={`mailto:?subject=${encodeURIComponent(
+                    v.emailShareSubject || `Invitación proceso ${v.code}`
+                  )}&body=${encodeURIComponent(
+                    v.emailShareBody || `Ingresa aquí para postular: ${linkUrl}`
+                  )}`}
+                  className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[#4F46E5] font-bold inline-flex items-center gap-1.5 transition"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  Enviar por Correo
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setShareVacancyModal(v)}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 font-semibold cursor-pointer"
+                >
+                  Ver plantillas de mensaje
                 </button>
               </div>
             </div>
-            {v.qrDataUrl && (
-              <button
-                type="button"
-                onClick={() => setPosterVacancy(v)}
-                className="text-center shrink-0 group cursor-pointer"
-                title="Ampliar Afiche QR para vitrina"
-              >
-                <img
-                  src={v.qrDataUrl}
-                  alt={`QR ${v.code}`}
-                  className="w-20 h-20 rounded-xl border border-slate-200 p-1 bg-white group-hover:border-[#4F46E5] transition"
-                />
-                <span className="text-[10px] font-semibold text-slate-500 block mt-1">
-                  Ampliar QR
-                </span>
-              </button>
-            )}
-          </div>
-        ))}
+          );
+        })}
       </div>
       )}
 
-      {/* Modal de Afiche Imprimible para Puerta de Tienda / Almacén */}
-      {posterVacancy && (
+      {/* Modal de Plantillas Listas para Enviar por Correo o WhatsApp */}
+      {shareVacancyModal && (
         <div className="fixed inset-0 z-50 bg-[#0B192C]/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl relative border-4 border-[#00A878]">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl relative border-2 border-[#00A878]">
             <button
               type="button"
-              onClick={() => setPosterVacancy(null)}
+              onClick={() => setShareVacancyModal(null)}
               className="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
             >
               <X className="w-4 h-4 text-slate-700" />
             </button>
-            <span className="inline-block text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-900">
-              ¡Estamos Contratando Hoy!
-            </span>
-            <h3 className="font-display font-extrabold text-xl text-[#0B192C] leading-snug">
-              {posterVacancy.title}
-            </h3>
-            <p className="text-xs text-slate-600">{posterVacancy.salary_band}</p>
-            <div className="bg-[#F8FAFC] p-4 rounded-2xl border border-slate-200 inline-block mx-auto">
-              <img src={posterVacancy.qrDataUrl} alt="QR Afiche" className="w-44 h-44 mx-auto" />
+            <div>
+              <span className="inline-block text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-900">
+                Kit de Invitación para Postulantes · {shareVacancyModal.code}
+              </span>
+              <h3 className="font-display font-extrabold text-lg text-[#0B192C] mt-1.5">
+                {shareVacancyModal.title}
+              </h3>
             </div>
-            <p className="text-xs font-semibold text-[#0B192C]">
-              Escanea con tu cámara y postula en 3 minutos desde WhatsApp (Sin CV impreso ni descargas).
-            </p>
-            <div className="text-[11px] font-mono-code text-slate-400">
-              Código directo: {posterVacancy.code} · Proceso 100% Gratuito
+
+            <div className="space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <strong className="text-[#047857] flex items-center gap-1.5">
+                  <Send className="w-3.5 h-3.5" /> Mensaje listo para WhatsApp:
+                </strong>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(shareVacancyModal.whatsappShareText || '');
+                    showToast('Mensaje de WhatsApp copiado.');
+                  }}
+                  className="text-[11px] font-bold text-[#047857] hover:underline cursor-pointer"
+                >
+                  Copiar texto WhatsApp
+                </button>
+              </div>
+              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-slate-700 leading-relaxed">
+                {shareVacancyModal.whatsappShareText}
+              </div>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <strong className="text-[#4F46E5] flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5" /> Plantilla lista para Correo Electrónico:
+                </strong>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(shareVacancyModal.emailShareBody || '');
+                    showToast('Cuerpo de correo copiado.');
+                  }}
+                  className="text-[11px] font-bold text-[#4F46E5] hover:underline cursor-pointer"
+                >
+                  Copiar cuerpo de correo
+                </button>
+              </div>
+              <pre className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 whitespace-pre-wrap font-sans leading-relaxed max-h-40 overflow-y-auto">
+                {shareVacancyModal.emailShareBody}
+              </pre>
             </div>
           </div>
         </div>
@@ -1033,8 +1108,13 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                     </div>
                     <div className="text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-1">
                       <span>Tel: {c.phoneMasked}</span>
-                      <span>• Sede cercana: <strong className="text-slate-700">{c.assignedBranch}</strong></span>
-                      <span>• Canal: {c.sourceUtm}</span>
+                      <span>• Sede: <strong className="text-slate-700">{c.assignedBranch}</strong></span>
+                      <span className="inline-flex items-center gap-1 text-[#4F46E5] font-semibold">
+                        <Calendar className="w-3 h-3" /> Cita: {c.interviewSlot || 'Por coordinar'}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
+                        <FileCheck2 className="w-3 h-3" /> {c.docsReady || 'DNI vigente'}
+                      </span>
                       <span>
                         • Estado RR. HH.:{' '}
                         <strong className={c.humanDecision === 'PENDING_REVIEW' ? 'text-amber-700' : 'text-emerald-700'}>

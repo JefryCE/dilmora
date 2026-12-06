@@ -202,7 +202,7 @@ export const PsychometricRadarCard: React.FC<{ onTryLive: () => void }> = ({ onT
       <div className="rounded-2xl bg-white/5 border border-white/10 p-3.5 text-xs space-y-1.5">
         <div className="flex items-center justify-between">
           <span className="font-bold text-emerald-300 flex items-center gap-1">
-            <Sparkles className="w-3.5 h-3.5" /> Evidencia observada en simulación 3D:
+            <Sparkles className="w-3.5 h-3.5" /> Evidencia capturada en entrevista IA:
           </span>
           <button
             type="button"

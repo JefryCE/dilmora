@@ -1,30 +1,30 @@
 import React, { useEffect, useState } from 'react';
-import { QrCode, Smartphone, Cpu, MapPin, CheckCircle2, Sparkles } from 'lucide-react';
+import { Send, Mail, Cpu, MapPin, CalendarCheck, Sparkles } from 'lucide-react';
 
 /**
- * Visualización Animada de Selección Inteligente, Evaluación Conductual y Matching de Candidatos
- * Comunica visualmente en segundos cómo DILORA filtra, evalúa en 3D y asigna al mejor talento por sede.
+ * Visualización Animada del Agente Conversacional DILORA (Inspirado en Emi Labs + Evaluación Situacional)
+ * Muestra cómo un enlace enviado por WhatsApp o Correo se convierte en candidatos evaluados y con entrevista agendada.
  */
 export const AITalentMatchingPipeline: React.FC = () => {
   const [activeMatchIdx, setActiveMatchIdx] = useState(0);
 
   const matches = [
     {
-      candidate: 'Postulante #408 · QR Vitrina',
-      competency: 'Exactitud Caja 98% · Normas 100%',
-      branch: 'Sede Independencia (a 12 min)',
+      candidate: 'Postulante #408 · Enlace WhatsApp',
+      competency: 'Exactitud Caja 98% · DNI + Sanidad OK',
+      branch: 'Sede Independencia · Cita 9:30 a. m.',
       fit: '96% Match'
     },
     {
-      candidate: 'Postulante #409 · Bolsa Empleo',
-      competency: 'Picking Seguro 95% · Priorización 92%',
-      branch: 'Centro Distribución Ate (a 15 min)',
+      candidate: 'Postulante #409 · Enlace por Correo',
+      competency: 'Picking Seguro 95% · Certiadulto OK',
+      branch: 'CD Ate · Cita Jueves 11:00 a. m.',
       fit: '94% Match'
     },
     {
-      candidate: 'Postulante #410 · Enlace WhatsApp',
-      competency: 'Serenidad Hora Punta 97% · Trato 94%',
-      branch: 'Tienda Miraflores (a 10 min)',
+      candidate: 'Postulante #410 · Bolsa de Empleo',
+      competency: 'Serenidad Hora Punta 97% · Turno OK',
+      branch: 'Tienda Miraflores · Cita 4:00 p. m.',
       fit: '95% Match'
     }
   ];
@@ -46,27 +46,26 @@ export const AITalentMatchingPipeline: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
           <div>
             <span className="inline-flex items-center gap-1.5 text-[11px] font-mono-code uppercase tracking-wider text-emerald-300">
-              <Sparkles className="w-3.5 h-3.5" /> Arquitectura de Matching Automatizado
+              <Sparkles className="w-3.5 h-3.5" /> Automatización Conversacional End-to-End
             </span>
             <h3 className="font-display font-extrabold text-xl sm:text-2xl mt-1">
-              De postulaciones dispersas a ternas compatibles en tiempo real
+              Envías un enlace único; nuestra IA filtra, evalúa documentos y agenda entrevistas 24/7
             </h3>
           </div>
           <span className="text-xs font-mono-code px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300">
-            Tiempo medio de procesamiento: &lt; 4 min
+            Tiempo medio por candidato: &lt; 4 min
           </span>
         </div>
 
-        {/* Diagrama Vivo de 3 Nodos Conectados por Flujos Luminosos */}
         <div className="grid lg:grid-cols-[1fr_90px_1.15fr_90px_1fr] items-center gap-4">
-          {/* Columna 1: Fuentes de Entrada */}
+          {/* Columna 1: Envío de Enlace Directo */}
           <div className="space-y-2.5">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-              1. Ingreso Multicanal
+              1. Envío de Enlace Directo
             </div>
             {[
-              { icon: QrCode, label: 'Código QR en Tienda', stat: 'Cero fricción' },
-              { icon: Smartphone, label: 'Enlace Directo WhatsApp', stat: '93.8% completitud' }
+              { icon: Send, label: 'Enlace enviado por WhatsApp', stat: '94% apertura' },
+              { icon: Mail, label: 'Invitación por Correo / Portales', stat: 'Sin descargas' }
             ].map((item, idx) => {
               const Icon = item.icon;
               return (
@@ -102,23 +101,23 @@ export const AITalentMatchingPipeline: React.FC = () => {
             </svg>
           </div>
 
-          {/* Columna 2: Núcleo DILORA IA + Simulación 3D */}
+          {/* Columna 2: Agente Conversacional DILORA AI */}
           <div className="relative rounded-3xl bg-gradient-to-b from-[#0F2442] to-[#0B192C] border border-emerald-400/35 p-5 text-center space-y-3 shadow-[0_0_50px_rgba(0,168,120,0.18)]">
             <div className="w-12 h-12 rounded-2xl bg-[#00A878]/20 border border-[#34D399]/50 flex items-center justify-center mx-auto">
               <Cpu className="w-6 h-6 text-[#34D399]" />
             </div>
             <div>
               <div className="font-display font-extrabold text-base text-white">
-                Motor DILORA AI & 3D
+                Agente Conversacional DILORA AI
               </div>
               <p className="text-xs text-slate-300 mt-0.5">
-                Simulación conductual vertical + Asignación geográfica + Guía STAR
+                Filtro de turnos + Sede cercana + Casos situacionales + Check documental + Agenda
               </p>
             </div>
             <div className="flex flex-wrap justify-center gap-1.5 pt-1 text-[10px] font-mono-code">
-              <span className="px-2 py-0.5 rounded bg-white/10 text-emerald-200">Responsabilidad</span>
-              <span className="px-2 py-0.5 rounded bg-white/10 text-indigo-200">Exactitud</span>
-              <span className="px-2 py-0.5 rounded bg-white/10 text-sky-200">Hora Punta</span>
+              <span className="px-2 py-0.5 rounded bg-white/10 text-emerald-200">Criterio Real</span>
+              <span className="px-2 py-0.5 rounded bg-white/10 text-indigo-200">Documentos</span>
+              <span className="px-2 py-0.5 rounded bg-white/10 text-sky-200">Auto-Agenda</span>
             </div>
           </div>
 
@@ -138,10 +137,10 @@ export const AITalentMatchingPipeline: React.FC = () => {
             </svg>
           </div>
 
-          {/* Columna 3: Tarjeta Dinámica de Matching en Tiempo Real */}
+          {/* Columna 3: Candidato Evaluado y Agendado */}
           <div className="space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-              3. Matching Inteligente por Sede
+              3. Evaluado y Entrevista Agendada
             </div>
             <div className="rounded-2xl bg-emerald-500/12 border border-emerald-400/40 p-4 space-y-2 transition-all duration-500">
               <div className="flex items-center justify-between gap-2">
@@ -156,7 +155,7 @@ export const AITalentMatchingPipeline: React.FC = () => {
                   <MapPin className="w-3.5 h-3.5 text-[#34D399]" />
                   {current.branch}
                 </span>
-                <CheckCircle2 className="w-4 h-4 text-[#34D399]" />
+                <CalendarCheck className="w-4 h-4 text-[#34D399]" />
               </div>
             </div>
           </div>

@@ -59,7 +59,7 @@ export function computeDeterministicEvaluation(
     session.lockedTestlets[1]?.decisionTag ||
     session.lockedTestlets[0]?.decisionTag ||
     'priorizó el protocolo operativo';
-  const mirrorQuestion = `Pregunta Espejo (Anti-Suplantación): "En la simulación vimos que usted ${realActionTag}. ¿Me cuenta brevemente qué tomó en cuenta para elegir esa opción?"`;
+  const mirrorQuestion = `Pregunta Espejo (Anti-Suplantación): "En su evaluación conversacional vimos que usted ${realActionTag}. ¿Me cuenta brevemente qué tomó en cuenta para elegir esa acción?"`;
 
   const starQuestions = buildExpertStarQuestions(attentionScore, conscientiousnessScore, pressureScore, overqualificationNote);
   const onboardingTip = buildOnboardingRecommendation(attentionScore, conscientiousnessScore, pressureScore);

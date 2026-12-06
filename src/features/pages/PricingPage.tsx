@@ -41,7 +41,7 @@ export const PricingPage: React.FC = () => {
           </span>
         </h1>
         <p className="text-slate-600 text-base sm:text-lg">
-          Todos los planes incluyen afiches QR por sede, pre-filtrado horario en WhatsApp y guía de entrevista personalizada.
+          Todos los planes incluyen enlaces únicos para enviar por WhatsApp o correo, filtro automático con IA, verificación documental y agendamiento de entrevistas.
         </p>
 
         <div className="inline-flex items-center gap-2 bg-white border border-slate-200 p-1.5 rounded-2xl shadow-xs">
@@ -102,7 +102,7 @@ export const PricingPage: React.FC = () => {
                   <ul className="space-y-3 pt-4 text-xs sm:text-sm">
                     <li className="flex items-center gap-2.5">
                       <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />
-                      <span>Hasta <strong>{plan.included3dAssessments} evaluaciones 3D/mes</strong></span>
+                      <span>Hasta <strong>{plan.includedAssessments} candidatos evaluados/mes</strong></span>
                     </li>
                     <li className="flex items-center gap-2.5">
                       <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />
@@ -110,7 +110,7 @@ export const PricingPage: React.FC = () => {
                     </li>
                     <li className="flex items-center gap-2.5">
                       <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />
-                      <span>Generador de afiches QR y Guía de Entrevista STAR</span>
+                      <span>Enlaces para WhatsApp/Correo, auto-agenda y Guía STAR</span>
                     </li>
                     <li className="flex items-center gap-2.5">
                       <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />

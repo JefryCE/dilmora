@@ -46,7 +46,7 @@ export const HomePage: React.FC = () => {
           <ScrollReveal className="space-y-6">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs font-semibold text-emerald-300 shadow-lg">
               <Award className="w-3.5 h-3.5 text-[#34D399]" />
-              <span>Inteligencia Conductual 3D para Gestión Humana</span>
+              <span>Reclutamiento Conversacional con IA para Gestión Humana</span>
             </div>
 
             <h1 className="font-display font-extrabold text-3xl sm:text-5xl lg:text-[54px] leading-[1.06] tracking-tight">
@@ -57,7 +57,7 @@ export const HomePage: React.FC = () => {
             </h1>
 
             <p className="text-slate-200/95 text-base sm:text-lg leading-relaxed max-w-2xl">
-              Evalúa en <strong>4 minutos desde WhatsApp</strong> cómo actúan tus postulantes frente a situaciones reales de tienda, almacén o atención al cliente. Sin leer cientos de CVs y con candidatos compatibles listos para entrevistar hoy mismo.
+              Envía un <strong>enlace único por WhatsApp o correo</strong> y deja que nuestro asistente de IA filtre disponibilidad, evalúe casos reales del puesto, verifique documentos y agende entrevistas en <strong>menos de 4 minutos</strong>.
             </p>
 
             <div className="flex flex-wrap gap-3.5 pt-2">
@@ -66,7 +66,7 @@ export const HomePage: React.FC = () => {
                 onClick={() => navigate('/demo')}
                 className="group btn-shine px-6 py-4 rounded-xl bg-[#00A878] hover:bg-[#059669] text-white font-display font-bold text-sm shadow-xl shadow-emerald-950/40 flex items-center gap-2 transition cursor-pointer"
               >
-                Probar Evaluación 3D en Vivo
+                Probar Asistente IA en Vivo
                 <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1" />
               </button>
               <button
@@ -239,15 +239,15 @@ export const HomePage: React.FC = () => {
             <ul className="space-y-3 text-sm text-slate-800">
               <li className="flex items-start gap-2.5">
                 <span className="text-[#00A878] font-bold">✓</span>
-                <span>Micro-simulaciones laborales 3D de 3 a 4 minutos directo desde WhatsApp.</span>
+                <span>Entrevista conversacional con IA en 3 a 4 minutos desde un enlace enviado por WhatsApp o correo.</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="text-[#00A878] font-bold">✓</span>
-                <span>Escenarios dinámicos con variantes únicas por sesión e imposibles de memorizar.</span>
+                <span>Casos situacionales dinámicos, verificación documental y auto-agendamiento de citas 24/7.</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="text-[#00A878] font-bold">✓</span>
-                <span>Ubicación automática en tu sede más cercana + guía lista para el entrevistador.</span>
+                <span>Ubicación automática en tu sede más cercana + guía STAR lista para el entrevistador.</span>
               </li>
             </ul>
           </Tilt3DCard>

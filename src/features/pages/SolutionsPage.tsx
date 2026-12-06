@@ -326,7 +326,7 @@ export const SolutionsPage: React.FC = () => {
               <Smartphone className="w-7 h-7 text-[#0B192C] transition-transform duration-300 group-hover:scale-110" />
               <h3 className="font-display font-bold text-lg text-[#0B192C]">Despliegue en Minutos</h3>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Plantillas listas para los cargos operativos de mayor volumen en Perú y Latinoamérica, listas para compartir por QR o WhatsApp.
+                Plantillas listas para los cargos operativos de mayor volumen en Perú y Latinoamérica, listas para enviar mediante enlace directo por WhatsApp o correo.
               </p>
             </Tilt3DCard>
           </ScrollReveal>

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createDualStore } from '../server/db/dualStore.js';
 import { createApp } from '../server/index.js';
 
-describe('Kinetia 3D — Flujo End-to-End API + QR + Dashboard + Human Override + ARCO', () => {
+describe('DILORA AI — Flujo End-to-End API + Enlace Directo + Dashboard + Human Override + ARCO', () => {
   it('Completa el ciclo completo de un postulante y audita Ceguera de Modalidad y Supresión ARCO', async () => {
     const store = createDualStore(':memory:');
     const { app } = createApp(store);
@@ -11,11 +11,13 @@ describe('Kinetia 3D — Flujo End-to-End API + QR + Dashboard + Human Override 
     const base = `http://127.0.0.1:${address.port}`;
 
     try {
-      // 1. Obtener vacantes y QR generado
+      // 1. Obtener vacantes y enlaces compartibles por WhatsApp y Correo
       const vacRes = await fetch(`${base}/api/vacancies`).then((r) => r.json());
       expect(vacRes.ok).toBe(true);
       expect(vacRes.vacancies.length).toBeGreaterThanOrEqual(2);
-      expect(vacRes.vacancies[0].qrDataUrl).toContain('data:image/png;base64');
+      expect(vacRes.vacancies[0].applyUrl).toContain('/demo?code=');
+      expect(vacRes.vacancies[0].whatsappShareText).toContain('http');
+      expect(vacRes.vacancies[0].emailShareBody).toContain('http');
 
       // 2. Iniciar postulación en Modo Accesible Asistido
       const startRes = await fetch(`${base}/api/candidate/start`, {

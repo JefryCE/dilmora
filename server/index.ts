@@ -2,7 +2,6 @@ import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import QRCode from 'qrcode';
 import {
   createDualStore,
   executeArcoDeletion,
@@ -44,24 +43,30 @@ export function createApp(customStore?: DualStoreInstance) {
 
   seedInitialDemoData(store);
 
-  // 1. Listar vacantes activas + QR dinámico
-  app.get('/api/vacancies', async (_req, res) => {
+  // 1. Listar vacantes activas + Enlace único compartible por WhatsApp y Correo
+  app.get('/api/vacancies', (req, res) => {
     const rows = store.telemetryDb
       .prepare('SELECT * FROM vacancies WHERE tenant_id = ? ORDER BY created_at DESC')
       .all('TENANT_DEMO_PE') as any[];
 
-    const enriched = await Promise.all(
-      rows.map(async (r) => {
-        const branches = JSON.parse(r.branches_json || '[]');
-        const applyUrl = `http://localhost:3400/demo?code=${encodeURIComponent(r.code)}`;
-        const qrDataUrl = await QRCode.toDataURL(applyUrl, {
-          margin: 1,
-          width: 220,
-          color: { dark: '#0B192C', light: '#FFFFFF' }
-        });
-        return { ...r, branches, applyUrl, qrDataUrl };
-      })
-    );
+    const proto = String(req.headers['x-forwarded-proto'] || 'http');
+    const host = String(req.headers.host || 'localhost:3400');
+
+    const enriched = rows.map((r) => {
+      const branches = JSON.parse(r.branches_json || '[]');
+      const applyUrl = `${proto}://${host}/demo?code=${encodeURIComponent(r.code)}`;
+      const whatsappShareText = `¡Hola! Te invitamos a postular a la vacante *${r.title}* en ${r.company_name} (${r.shift_label}). Completa tu entrevista rápida con nuestro asistente en 3 minutos ingresando a este enlace: ${applyUrl}`;
+      const emailShareSubject = `Invitación a proceso de selección: ${r.title} (${r.code})`;
+      const emailShareBody = `Hola,\n\nTe invitamos a participar en el proceso de selección para el puesto de ${r.title} en ${r.company_name}.\n\n• Horario: ${r.shift_label}\n• Remuneración: ${r.salary_band}\n\nPara confirmar tu disponibilidad, resolver una breve entrevista interactiva y agendar tu cita presencial en menos de 4 minutos, ingresa al siguiente enlace directo:\n${applyUrl}\n\nAtentamente,\nEquipo de Gestión Humana`;
+      return {
+        ...r,
+        branches,
+        applyUrl,
+        whatsappShareText,
+        emailShareSubject,
+        emailShareBody
+      };
+    });
 
     res.json({ ok: true, vacancies: enriched });
   });
@@ -179,7 +184,7 @@ export function createApp(customStore?: DualStoreInstance) {
       ok: true,
       sessionToken,
       assignedBranch,
-      sourceUtm: String(sourceUtm || 'QR_TIENDA')
+      sourceUtm: String(sourceUtm || 'ENLACE_WHATSAPP')
     });
   });
 
@@ -242,7 +247,7 @@ export function createApp(customStore?: DualStoreInstance) {
       return;
     }
 
-    const { rjpComfort, confirmedTranscript, sourceUtm } = req.body || {};
+    const { rjpComfort, confirmedTranscript, sourceUtm, interviewSlot, docsReady } = req.body || {};
     const evalOut = computeDeterministicEvaluation(
       session,
       Number(rjpComfort ?? 4),
@@ -257,15 +262,15 @@ export function createApp(customStore?: DualStoreInstance) {
           conscientiousness_score, attention_score, pressure_score, bars_score, overall_fit_score,
           fit_band, rjp_comfort, discrepancy_flag, overqualification_note, mirror_question,
           star_questions_json, onboarding_tip, sanitized_transcript, session_reliability,
-          integrity_hash, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          interview_slot, docs_ready, integrity_hash, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         assessmentId,
         session.candidateUuid,
         session.tenantId,
         session.vacancyCode,
-        String(sourceUtm || 'QR_TIENDA'),
+        String(sourceUtm || 'ENLACE_WHATSAPP'),
         getIsoWeekBucket(),
         evalOut.conscientiousnessScore,
         evalOut.attentionScore,
@@ -281,6 +286,8 @@ export function createApp(customStore?: DualStoreInstance) {
         evalOut.onboardingTip,
         evalOut.sanitizedTranscript,
         session.retryUsed ? 'RETRY_USED' : 'VALID',
+        String(interviewSlot || 'Mañana · 10:00 a. m.').slice(0, 80),
+        String(docsReady || 'DNI vigente + Certiadulto').slice(0, 120),
         evalOut.integrityHash,
         new Date().toISOString()
       );
@@ -335,6 +342,8 @@ export function createApp(customStore?: DualStoreInstance) {
         sessionReliability: t.session_reliability,
         humanDecision: t.human_decision,
         humanOverrideNote: t.human_override_note,
+        interviewSlot: t.interview_slot || 'Mañana · 10:00 a. m.',
+        docsReady: t.docs_ready || 'DNI vigente + Certiadulto',
         retention30d: t.retention_30d,
         integrityHash: t.integrity_hash,
         createdAt: t.created_at
@@ -546,7 +555,7 @@ function seedInitialDemoData(store: DualStoreInstance) {
       phone: '51987412309',
       district: 'Lima Norte - Independencia',
       branch: 'Sede Independencia',
-      utm: 'QR_TIENDA_FISICA',
+      utm: 'ENLACE_WHATSAPP',
       conadis: 0,
       c: 100,
       a: 100,
@@ -557,10 +566,12 @@ function seedInitialDemoData(store: DualStoreInstance) {
       discrepancy: 0,
       overq: 0,
       mirror:
-        'Pregunta Espejo (Anti-Suplantación): "En la simulación vimos que usted registró con transparencia el descuadre de efectivo al cierre. ¿Me cuenta qué tomó en cuenta en ese momento?"',
+        'Pregunta Espejo (Anti-Suplantación): "En su evaluación conversacional vimos que usted registró con transparencia el descuadre de efectivo al cierre. ¿Me cuenta qué tomó en cuenta en ese momento?"',
       transcript: 'Primero verifico con calma el billete según protocolo, le explico con respeto al cliente y registro cualquier sobrante con el encargado.',
       decision: 'CONVOCADO_ENTREVISTA',
       overrideNote: 'Perfil de alta confiabilidad operativa validado por Psicología.',
+      slot: 'Mañana · 9:30 a. m.',
+      docs: 'DNI vigente + Certiadulto + Carné Sanidad',
       retention: 'RETAINED_30D'
     },
     {
@@ -571,7 +582,7 @@ function seedInitialDemoData(store: DualStoreInstance) {
       phone: '51944120877',
       district: 'Lima Este - Ate',
       branch: 'Sede Ate',
-      utm: 'COMPUTRABAJO_WA_LINK',
+      utm: 'ENLACE_CORREO_RRHH',
       conadis: 1,
       c: 100,
       a: 88,
@@ -582,10 +593,12 @@ function seedInitialDemoData(store: DualStoreInstance) {
       discrepancy: 0,
       overq: 0,
       mirror:
-        'Pregunta Espejo (Anti-Suplantación): "En la simulación vimos que usted respetó el pasillo de seguridad pese a la presión social del turno. ¿Cómo maneja cuando un compañero pide saltarse un paso?"',
+        'Pregunta Espejo (Anti-Suplantación): "En su evaluación conversacional vimos que usted respetó el pasillo de seguridad pese a la presión social del turno. ¿Cómo maneja cuando un compañero pide saltarse un paso?"',
       transcript: 'Reviso siempre el código interno antes de subir la paleta y despejo primero cualquier derrame en el pasillo por seguridad del equipo.',
       decision: 'PENDING_REVIEW',
       overrideNote: '',
+      slot: 'Jueves · 11:00 a. m.',
+      docs: 'DNI vigente + Certijoven MTPE',
       retention: 'ACTIVE_TRACKING'
     },
     {
@@ -596,7 +609,7 @@ function seedInitialDemoData(store: DualStoreInstance) {
       phone: '51912774501',
       district: 'Miraflores',
       branch: 'Sede Miraflores',
-      utm: 'TIKTOK_EMPLEO',
+      utm: 'ENLACE_BOLSA_EMPLEO',
       conadis: 0,
       c: 20,
       a: 15,
@@ -607,10 +620,12 @@ function seedInitialDemoData(store: DualStoreInstance) {
       discrepancy: 1,
       overq: 0,
       mirror:
-        'Pregunta Espejo (Anti-Suplantación): "En la simulación vimos que usted omitió control de caja para evitar presión de la fila. ¿Cómo equilibra rapidez y control cuando hay cola?"',
+        'Pregunta Espejo (Anti-Suplantación): "En su evaluación conversacional vimos que usted omitió control de caja para evitar presión de la fila. ¿Cómo equilibra rapidez y control cuando hay cola?"',
       transcript: 'Escucho al cliente con calma y aplico el protocolo de revisión ordenadamente.',
       decision: 'PENDING_REVIEW',
       overrideNote: '',
+      slot: 'Viernes · 3:30 p. m.',
+      docs: 'DNI vigente (pendiente Carné Sanidad)',
       retention: 'ACTIVE_TRACKING'
     }
   ];
@@ -630,8 +645,8 @@ function seedInitialDemoData(store: DualStoreInstance) {
           conscientiousness_score, attention_score, pressure_score, bars_score, overall_fit_score,
           fit_band, rjp_comfort, discrepancy_flag, overqualification_note, mirror_question,
           star_questions_json, onboarding_tip, sanitized_transcript, session_reliability,
-          human_decision, human_override_note, retention_30d, integrity_hash, created_at
-        ) VALUES (?, ?, 'TENANT_DEMO_PE', ?, ?, ?, ?, ?, ?, ?, ?, ?, 4, ?, ?, ?, ?, ?, ?, 'VALID', ?, ?, ?, ?, ?)`
+          human_decision, human_override_note, interview_slot, docs_ready, retention_30d, integrity_hash, created_at
+        ) VALUES (?, ?, 'TENANT_DEMO_PE', ?, ?, ?, ?, ?, ?, ?, ?, ?, 4, ?, ?, ?, ?, ?, ?, 'VALID', ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         `ev_${d.uuid.slice(-7)}`,
@@ -656,6 +671,8 @@ function seedInitialDemoData(store: DualStoreInstance) {
         d.transcript,
         d.decision,
         d.overrideNote,
+        d.slot,
+        d.docs,
         d.retention,
         crypto.createHash('sha256').update(d.uuid).digest('hex').slice(0, 16),
         now
@@ -669,6 +686,6 @@ if (isDirectRun) {
   const PORT = Number(process.env.PORT || 3400);
   const { app } = createApp();
   app.listen(PORT, () => {
-    console.log(`[KINETIA 3D API + Web] Servidor activo en http://localhost:${PORT}`);
+    console.log(`[DILORA AI API + Web] Servidor activo en http://localhost:${PORT}`);
   });
 }

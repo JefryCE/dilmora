@@ -86,6 +86,8 @@ export function createDualStore(dataDir?: string): DualStoreInstance {
       session_reliability TEXT CHECK(session_reliability IN ('VALID', 'RETRY_USED')) NOT NULL,
       human_decision TEXT DEFAULT 'PENDING_REVIEW',
       human_override_note TEXT DEFAULT '',
+      interview_slot TEXT DEFAULT '',
+      docs_ready TEXT DEFAULT '',
       retention_30d TEXT DEFAULT 'ACTIVE_TRACKING',
       integrity_hash TEXT NOT NULL,
       created_at TEXT NOT NULL
@@ -112,6 +114,13 @@ export function createDualStore(dataDir?: string): DualStoreInstance {
       created_at TEXT NOT NULL
     );
   `);
+
+  try {
+    telemetryDb.exec("ALTER TABLE assessment_telemetry ADD COLUMN interview_slot TEXT DEFAULT ''");
+  } catch {}
+  try {
+    telemetryDb.exec("ALTER TABLE assessment_telemetry ADD COLUMN docs_ready TEXT DEFAULT ''");
+  } catch {}
 
   return {
     piiDb,
