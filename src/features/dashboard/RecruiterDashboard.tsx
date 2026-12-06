@@ -24,8 +24,13 @@ import {
   Download,
   Printer,
   RefreshCw,
-  MapPin,
-  ArrowUpDown
+  ArrowUpDown,
+  TrendingUp,
+  AlertTriangle,
+  LayoutGrid,
+  List,
+  Building2,
+  Award
 } from 'lucide-react';
 import {
   AmbientLightSectionBg,
@@ -53,6 +58,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
   const [branchFilter, setBranchFilter] = useState<string>('ALL');
   const [decisionFilter, setDecisionFilter] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<'RECENT' | 'SCORE_DESC' | 'SCORE_ASC' | 'NAME_ASC'>('RECENT');
+  const [candidateViewMode, setCandidateViewMode] = useState<'CARDS' | 'LIST'>('CARDS');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [lastSync, setLastSync] = useState<string>(() => new Date().toLocaleTimeString());
   const [toastMsg, setToastMsg] = useState<string>('');
@@ -105,17 +111,6 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
       if (c.assignedBranch) set.add(c.assignedBranch);
     });
     return Array.from(set);
-  }, [candidates]);
-
-  const branchDistribution = useMemo(() => {
-    const counts = new Map<string, number>();
-    candidates.forEach((c) => {
-      const key = c.assignedBranch || 'Sin sede';
-      counts.set(key, (counts.get(key) || 0) + 1);
-    });
-    return Array.from(counts.entries())
-      .map(([branch, count]) => ({ branch, count }))
-      .sort((a, b) => b.count - a.count);
   }, [candidates]);
 
   const filteredCandidates = useMemo(() => {
@@ -258,7 +253,53 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
   };
 
   const highFitCount = candidates.filter((c) => c.fitBand === 'HIGH').length;
+  const mediumFitCount = candidates.filter((c) => c.fitBand === 'MEDIUM').length;
+  const observationCount = candidates.filter((c) => c.fitBand !== 'HIGH' && c.fitBand !== 'MEDIUM').length;
+  const discrepancyCount = candidates.filter((c) => c.discrepancyFlag).length;
   const reviewedCount = candidates.filter((c) => c.humanDecision !== 'PENDING_REVIEW').length;
+  const pendingCount = Math.max(0, candidates.length - reviewedCount);
+  const scheduledCount = candidates.filter((c) => c.interviewSlot && c.interviewSlot !== 'Por coordinar').length;
+  const docsVerifiedCount = candidates.filter(
+    (c) => c.docsReady && !String(c.docsReady).toLowerCase().includes('pendiente')
+  ).length;
+  const savedHours = (Math.max(1, candidates.length) * 2.8).toFixed(1);
+  const savedPen = Math.max(1, candidates.length) * 165;
+
+  const channelAnalytics = useMemo(() => {
+    const map = new Map<string, { count: number; totalFit: number }>();
+    candidates.forEach((c) => {
+      const raw = String(c.sourceUtm || 'ENLACE_WHATSAPP');
+      const label = raw.includes('CORREO')
+        ? 'Invitación por Correo'
+        : raw.includes('BOLSA') || raw.includes('COMPUTRABAJO') || raw.includes('TIKTOK')
+        ? 'Portales y Bolsas'
+        : 'Enlace por WhatsApp';
+      const cur = map.get(label) || { count: 0, totalFit: 0 };
+      map.set(label, { count: cur.count + 1, totalFit: cur.totalFit + Number(c.overallFitScore || 0) });
+    });
+    const arr = Array.from(map.entries()).map(([channel, v]) => ({
+      channel,
+      count: v.count,
+      avgFit: Math.round(v.totalFit / Math.max(1, v.count)),
+      sharePct: Math.round((v.count / Math.max(1, candidates.length)) * 100)
+    }));
+    return arr.sort((a, b) => b.count - a.count);
+  }, [candidates]);
+
+  const branchHealth = useMemo(() => {
+    const map = new Map<string, { total: number; highFit: number }>();
+    candidates.forEach((c) => {
+      const b = c.assignedBranch || 'Sin sede';
+      const cur = map.get(b) || { total: 0, highFit: 0 };
+      map.set(b, {
+        total: cur.total + 1,
+        highFit: cur.highFit + (c.fitBand === 'HIGH' ? 1 : 0)
+      });
+    });
+    return Array.from(map.entries())
+      .map(([branch, v]) => ({ branch, ...v }))
+      .sort((a, b) => b.total - a.total);
+  }, [candidates]);
 
   const cohortMetrics = useMemo(() => {
     if (!candidates.length) {
@@ -512,213 +553,503 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
         </div>
       </ScrollReveal>
 
-      {/* Bento Grid de 4 KPIs Ejecutivos Animados */}
+      {/* TABLERO EJECUTIVO DE 8 KPIs ESTRATÉGICOS DE RR. HH. */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <ScrollReveal delayMs={20}>
-          <Tilt3DCard maxTiltDeg={4} className="h-full bg-white rounded-2xl border border-slate-200 p-4 space-y-1">
-            <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
+        <ScrollReveal delayMs={15}>
+          <Tilt3DCard maxTiltDeg={4} className="h-full bg-white rounded-2xl border border-slate-200 p-4 space-y-2 shadow-2xs">
+            <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
               <span>Finalistas ● Fit Alto</span>
-              <Sparkles className="w-4 h-4 text-[#00A878]" />
+              <span className="w-7 h-7 rounded-lg bg-emerald-50 text-[#00A878] flex items-center justify-center">
+                <Sparkles className="w-4 h-4" />
+              </span>
             </div>
-            <div className="font-display font-extrabold text-2xl text-[#0B192C]">
-              {highFitCount}{' '}
-              <span className="text-xs font-normal text-slate-500">de {candidates.length} evaluados</span>
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="font-display font-extrabold text-2xl text-[#0B192C]">
+                {highFitCount}
+                <span className="text-xs font-normal text-slate-400"> / {candidates.length}</span>
+              </div>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-[#047857]">
+                {cohortMetrics.highFitPct}% calidad
+              </span>
             </div>
-            <div className="text-[11px] text-emerald-700 font-semibold">Listos para entrevista presencial</div>
+            <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#00A878]"
+                style={{ width: `${cohortMetrics.highFitPct}%` }}
+              />
+            </div>
+            <div className="text-[11px] text-slate-500">Terna lista para entrevista final</div>
           </Tilt3DCard>
         </ScrollReveal>
 
-        <ScrollReveal delayMs={60}>
-          <Tilt3DCard maxTiltDeg={4} className="h-full bg-white rounded-2xl border border-slate-200 p-4 space-y-1">
-            <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-              <span>Finalización en WhatsApp</span>
-              <Users className="w-4 h-4 text-[#4F46E5]" />
+        <ScrollReveal delayMs={35}>
+          <Tilt3DCard maxTiltDeg={4} className="h-full bg-white rounded-2xl border border-slate-200 p-4 space-y-2 shadow-2xs">
+            <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+              <span>Tiempo a Terna (SLA)</span>
+              <span className="w-7 h-7 rounded-lg bg-indigo-50 text-[#4F46E5] flex items-center justify-center">
+                <Clock className="w-4 h-4" />
+              </span>
             </div>
-            <div className="font-display font-extrabold text-2xl text-[#0B192C]">
-              <AnimatedCounter end={93.8} decimals={1} suffix="%" />
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="font-display font-extrabold text-2xl text-[#0B192C]">3.8 h</div>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-[#047857]">
+                ▼ -74% tiempo
+              </span>
             </div>
-            <div className="text-[11px] text-slate-500">vs. 44% en formularios de escritorio</div>
+            <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+              <div className="h-full rounded-full bg-[#4F46E5]" style={{ width: '86%' }} />
+            </div>
+            <div className="text-[11px] text-slate-500">Meta corporativa: &lt; 6.0 horas</div>
           </Tilt3DCard>
         </ScrollReveal>
 
-        <ScrollReveal delayMs={100}>
-          <Tilt3DCard maxTiltDeg={4} className="h-full bg-white rounded-2xl border border-slate-200 p-4 space-y-1">
-            <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-              <span>Tiempo Medio por Postulante</span>
-              <Clock className="w-4 h-4 text-[#00A878]" />
+        <ScrollReveal delayMs={55}>
+          <Tilt3DCard maxTiltDeg={4} className="h-full bg-white rounded-2xl border border-slate-200 p-4 space-y-2 shadow-2xs">
+            <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+              <span>Entrevistas Agendadas</span>
+              <span className="w-7 h-7 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
+                <Calendar className="w-4 h-4" />
+              </span>
             </div>
-            <div className="font-display font-extrabold text-2xl text-[#0B192C]">3m 38s</div>
-            <div className="text-[11px] text-slate-500">Con Geo-Matching automático de sede</div>
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="font-display font-extrabold text-2xl text-[#0B192C]">
+                {scheduledCount}
+                <span className="text-xs font-normal text-slate-400"> citas</span>
+              </div>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">
+                Auto-agenda IA
+              </span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-sky-500"
+                style={{ width: `${Math.round((scheduledCount / Math.max(1, candidates.length)) * 100)}%` }}
+              />
+            </div>
+            <div className="text-[11px] text-slate-500">Confirmadas por enlace directo</div>
           </Tilt3DCard>
         </ScrollReveal>
 
-        <ScrollReveal delayMs={140}>
-          <Tilt3DCard maxTiltDeg={4} className="h-full bg-white rounded-2xl border border-slate-200 p-4 space-y-1">
-            <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-              <span>Supervisión Humana Registrada</span>
-              <UserCheck className="w-4 h-4 text-[#4F46E5]" />
+        <ScrollReveal delayMs={75}>
+          <Tilt3DCard maxTiltDeg={4} className="h-full bg-white rounded-2xl border border-slate-200 p-4 space-y-2 shadow-2xs">
+            <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+              <span>Legajos Documentales</span>
+              <span className="w-7 h-7 rounded-lg bg-emerald-50 text-[#00A878] flex items-center justify-center">
+                <FileCheck2 className="w-4 h-4" />
+              </span>
             </div>
-            <div className="font-display font-extrabold text-2xl text-[#0B192C]">
-              {reviewedCount}/{candidates.length}
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="font-display font-extrabold text-2xl text-[#0B192C]">
+                {docsVerifiedCount}/{candidates.length}
+              </div>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-[#047857]">
+                DNI + Certiadulto
+              </span>
             </div>
-            <div className="text-[11px] text-indigo-700 font-semibold">0 descartes automáticos sin humano</div>
+            <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#00A878]"
+                style={{ width: `${Math.round((docsVerifiedCount / Math.max(1, candidates.length)) * 100)}%` }}
+              />
+            </div>
+            <div className="text-[11px] text-slate-500">Verificados antes de contratar</div>
+          </Tilt3DCard>
+        </ScrollReveal>
+
+        <ScrollReveal delayMs={95}>
+          <Tilt3DCard maxTiltDeg={4} className="h-full bg-white rounded-2xl border border-slate-200 p-4 space-y-2 shadow-2xs">
+            <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+              <span>Retención Proyectada 90d</span>
+              <span className="w-7 h-7 rounded-lg bg-emerald-50 text-[#00A878] flex items-center justify-center">
+                <TrendingUp className="w-4 h-4" />
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="font-display font-extrabold text-2xl text-[#0B192C]">
+                <AnimatedCounter end={84.2} decimals={1} suffix="%" />
+              </div>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-[#047857]">
+                ▲ +29 pts
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-500">vs. 55% promedio tradicional</div>
+          </Tilt3DCard>
+        </ScrollReveal>
+
+        <ScrollReveal delayMs={115}>
+          <Tilt3DCard maxTiltDeg={4} className="h-full bg-white rounded-2xl border border-slate-200 p-4 space-y-2 shadow-2xs">
+            <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+              <span>Tasa de Completitud Chat</span>
+              <span className="w-7 h-7 rounded-lg bg-indigo-50 text-[#4F46E5] flex items-center justify-center">
+                <Users className="w-4 h-4" />
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="font-display font-extrabold text-2xl text-[#0B192C]">
+                <AnimatedCounter end={93.8} decimals={1} suffix="%" />
+              </div>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-[#4F46E5]">
+                3m 38s prom.
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-500">Abandono inferior al 6.2%</div>
+          </Tilt3DCard>
+        </ScrollReveal>
+
+        <ScrollReveal delayMs={135}>
+          <Tilt3DCard maxTiltDeg={4} className="h-full bg-white rounded-2xl border border-slate-200 p-4 space-y-2 shadow-2xs">
+            <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+              <span>Ahorro Operativo RR. HH.</span>
+              <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                <Award className="w-4 h-4" />
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="font-display font-extrabold text-2xl text-[#0B192C]">{savedHours} h</div>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-[#047857]">
+                S/ {savedPen.toLocaleString('es-PE')}
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-500">Horas de filtrado de CVs ahorradas</div>
+          </Tilt3DCard>
+        </ScrollReveal>
+
+        <ScrollReveal delayMs={155}>
+          <Tilt3DCard maxTiltDeg={4} className="h-full bg-white rounded-2xl border border-slate-200 p-4 space-y-2 shadow-2xs">
+            <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+              <span>Supervisión Humana</span>
+              <span className="w-7 h-7 rounded-lg bg-indigo-50 text-[#4F46E5] flex items-center justify-center">
+                <UserCheck className="w-4 h-4" />
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="font-display font-extrabold text-2xl text-[#0B192C]">
+                {reviewedCount}/{candidates.length}
+              </div>
+              <span
+                className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                  pendingCount > 0 ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-[#047857]'
+                }`}
+              >
+                {pendingCount} pendientes
+              </span>
+            </div>
+            <div className="text-[11px] text-indigo-700 font-semibold">100% trazabilidad auditada</div>
           </Tilt3DCard>
         </ScrollReveal>
       </div>
 
-      {/* PANEL DE GRÁFICOS ANIMADOS E INTELIGENCIA DE DATOS EN VIVO */}
+      {/* DASHBOARD ANALÍTICO MULTIPANEL DE RR. HH. (EMBUDO + CANALES + ÍNDICE COHORTE) */}
       <ScrollReveal delayMs={100}>
-        <div className="relative overflow-hidden rounded-3xl bg-[#060E1A] text-white border border-slate-800 p-6 sm:p-8 shadow-xl grid lg:grid-cols-[1.12fr_0.88fr] gap-7 items-center">
+        <div className="relative overflow-hidden rounded-3xl bg-[#060E1A] text-white border border-slate-800 p-6 sm:p-8 shadow-xl space-y-7">
           <AmbientLightSectionBg dark />
           <div className="absolute inset-0 spatial-grid-floor opacity-35 pointer-events-none" />
 
-          {/* Embudo Animado de Selección Inteligente */}
-          <div className="relative z-10 space-y-4">
-            <div className="flex items-center justify-between gap-2">
+          <div className="relative z-10 grid lg:grid-cols-3 gap-6 items-stretch">
+            {/* Panel 1: Embudo de Conversión */}
+            <div className="rounded-2xl bg-white/5 border border-white/10 p-5 space-y-4">
               <div>
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-mono-code uppercase tracking-wider text-emerald-300">
-                  <BarChart3 className="w-3.5 h-3.5" /> Analítica del Embudo Automatizado
+                  <BarChart3 className="w-3.5 h-3.5" /> Embudo de Selección
                 </span>
-                <h3 className="font-display font-extrabold text-lg sm:text-xl mt-0.5">
-                  Conversión desde Enlace Directo hasta Entrevista Agendada
+                <h3 className="font-display font-extrabold text-base mt-0.5">
+                  Conversión de Enlace a Terna
                 </h3>
               </div>
-            </div>
 
-            <div className="space-y-3 text-xs">
-              {[
-                {
-                  stage: '1. Apertura de Enlace (Enviado por WhatsApp o Correo)',
-                  pct: 100,
-                  bar: 'from-slate-400 to-slate-200'
-                },
-                {
-                  stage: '2. Conformidad de Turno + Sede Cercana (Geo-Matching)',
-                  pct: 94,
-                  bar: 'from-[#38BDF8] to-[#818CF8]'
-                },
-                {
-                  stage: '3. Entrevista IA + Documentos + Cita Agendada',
-                  pct: 93.8,
-                  bar: 'from-[#10B981] to-[#34D399]'
-                },
-                {
-                  stage: '4. Clasificados en Banda Fit Alto (Listos para Entrevista)',
-                  pct: cohortMetrics.highFitPct,
-                  bar: 'from-[#00A878] via-[#34D399] to-[#818CF8]'
-                }
-              ].map((row) => (
-                <div key={row.stage} className="space-y-1">
-                  <div className="flex justify-between text-slate-200">
-                    <span>{row.stage}</span>
-                    <span className="font-mono-code font-bold text-emerald-300">{row.pct}%</span>
+              <div className="space-y-3 text-xs">
+                {[
+                  { stage: '1. Apertura de Enlace', pct: 100, bar: 'from-slate-400 to-slate-200' },
+                  { stage: '2. Turno + Sede Cercana OK', pct: 94, bar: 'from-[#38BDF8] to-[#818CF8]' },
+                  { stage: '3. Entrevista IA + Docs + Cita', pct: 93.8, bar: 'from-[#10B981] to-[#34D399]' },
+                  {
+                    stage: '4. Finalistas Fit Alto',
+                    pct: cohortMetrics.highFitPct,
+                    bar: 'from-[#00A878] via-[#34D399] to-[#818CF8]'
+                  }
+                ].map((row) => (
+                  <div key={row.stage} className="space-y-1">
+                    <div className="flex justify-between text-slate-200">
+                      <span>{row.stage}</span>
+                      <span className="font-mono-code font-bold text-emerald-300">{row.pct}%</span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full bg-gradient-to-r ${row.bar} transition-all duration-700`}
+                        style={{ width: `${row.pct}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-2.5 w-full rounded-full bg-white/10 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full bg-gradient-to-r ${row.bar} transition-all duration-700`}
-                      style={{ width: `${row.pct}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Anillo Radial Animado de Competencias de Cohorte */}
-          <div className="relative z-10 rounded-2xl bg-white/5 border border-white/10 p-5 grid sm:grid-cols-[140px_1fr] gap-5 items-center">
-            <div className="relative w-[132px] h-[132px] mx-auto flex items-center justify-center">
-              <svg viewBox="0 0 132 132" className="w-full h-full -rotate-90">
-                <circle
-                  cx="66"
-                  cy="66"
-                  r={gaugeRadius}
-                  fill="none"
-                  stroke="rgba(255,255,255,0.1)"
-                  strokeWidth="10"
-                />
-                <circle
-                  cx="66"
-                  cy="66"
-                  r={gaugeRadius}
-                  fill="none"
-                  stroke="url(#dashboardRingGrad)"
-                  strokeWidth="10"
-                  strokeLinecap="round"
-                  strokeDasharray={gaugeCircumference}
-                  strokeDashoffset={gaugeOffset}
-                  className="transition-all duration-1000"
-                />
-                <defs>
-                  <linearGradient id="dashboardRingGrad" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#34D399" />
-                    <stop offset="100%" stopColor="#818CF8" />
-                  </linearGradient>
-                </defs>
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="font-display font-extrabold text-2xl text-white">
-                  {cohortMetrics.avgOverall}%
-                </span>
-                <span className="text-[10px] font-mono-code uppercase tracking-wider text-emerald-300">
-                  Índice Cohorte
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-2.5 text-xs">
-              <div className="inline-flex items-center gap-1.5 font-bold text-slate-100">
-                <Activity className="w-3.5 h-3.5 text-[#34D399]" />
-                Promedio Psicométrico de Evaluados
-              </div>
-              {[
-                { lbl: 'Responsabilidad y Normas', val: cohortMetrics.avgNorms },
-                { lbl: 'Exactitud Operativa', val: cohortMetrics.avgAccuracy },
-                { lbl: 'Serenidad Hora Punta', val: cohortMetrics.avgPressure },
-                { lbl: 'Comunicación Estructurada', val: cohortMetrics.avgBars }
-              ].map((m) => (
-                <div key={m.lbl}>
-                  <div className="flex justify-between text-[11px] text-slate-300 mb-0.5">
-                    <span>{m.lbl}</span>
-                    <span className="font-mono-code font-semibold text-white">{m.val}/100</span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#00A878] to-[#818CF8] transition-all duration-700"
-                      style={{ width: `${m.val}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Distribución por Sede Asignada */}
-          {branchDistribution.length > 0 && (
-            <div className="relative z-10 lg:col-span-2 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <span className="inline-flex items-center gap-1.5 text-slate-300 font-semibold">
-                <MapPin className="w-3.5 h-3.5 text-[#34D399]" />
-                Cobertura por Sede:
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {branchDistribution.map((b) => (
-                  <button
-                    key={b.branch}
-                    type="button"
-                    onClick={() => setBranchFilter(branchFilter === b.branch ? 'ALL' : b.branch)}
-                    className={`px-3 py-1 rounded-full border text-[11px] font-semibold transition cursor-pointer ${
-                      branchFilter === b.branch
-                        ? 'bg-[#00A878] text-white border-[#34D399]'
-                        : 'bg-white/5 text-slate-200 border-white/15 hover:bg-white/10'
-                    }`}
-                  >
-                    {b.branch}: <strong className="font-mono-code">{b.count}</strong>
-                  </button>
                 ))}
               </div>
             </div>
-          )}
+
+            {/* Panel 2: Efectividad por Canal de Envío */}
+            <div className="rounded-2xl bg-white/5 border border-white/10 p-5 space-y-4 flex flex-col justify-between">
+              <div className="space-y-3">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-mono-code uppercase tracking-wider text-indigo-300">
+                    <Send className="w-3.5 h-3.5" /> Atribución de Canales
+                  </span>
+                  <h3 className="font-display font-extrabold text-base mt-0.5">
+                    Volumen y Calidad por Fuente
+                  </h3>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  {channelAnalytics.map((ch) => (
+                    <div key={ch.channel} className="p-2.5 rounded-xl bg-white/5 border border-white/10 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-white">{ch.channel}</span>
+                        <span className="font-mono-code text-[11px] text-emerald-300">
+                          Fit prom. {ch.avgFit}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#34D399] to-[#6366F1]"
+                          style={{ width: `${Math.max(15, ch.sharePct)}%` }}
+                        />
+                      </div>
+                      <div className="flex justify-between text-[10px] text-slate-400">
+                        <span>{ch.count} postulantes evaluados</span>
+                        <span>{ch.sharePct}% del volumen</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-300">
+                <span>Distribución de bandas:</span>
+                <div className="flex items-center gap-2 font-mono-code">
+                  <span className="text-[#34D399]">● {highFitCount} Alto</span>
+                  <span className="text-indigo-300">◆ {mediumFitCount} Medio</span>
+                  <span className="text-amber-300">▲ {observationCount} Obs.</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Panel 3: Anillo Radial + Promedio de Competencias */}
+            <div className="rounded-2xl bg-white/5 border border-white/10 p-5 space-y-4">
+              <div className="flex items-center gap-4">
+                <div className="relative w-[104px] h-[104px] shrink-0 flex items-center justify-center">
+                  <svg viewBox="0 0 132 132" className="w-full h-full -rotate-90">
+                    <circle
+                      cx="66"
+                      cy="66"
+                      r={gaugeRadius}
+                      fill="none"
+                      stroke="rgba(255,255,255,0.1)"
+                      strokeWidth="11"
+                    />
+                    <circle
+                      cx="66"
+                      cy="66"
+                      r={gaugeRadius}
+                      fill="none"
+                      stroke="url(#dashboardRingGrad)"
+                      strokeWidth="11"
+                      strokeLinecap="round"
+                      strokeDasharray={gaugeCircumference}
+                      strokeDashoffset={gaugeOffset}
+                      className="transition-all duration-1000"
+                    />
+                    <defs>
+                      <linearGradient id="dashboardRingGrad" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stopColor="#34D399" />
+                        <stop offset="100%" stopColor="#818CF8" />
+                      </linearGradient>
+                    </defs>
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                    <span className="font-display font-extrabold text-xl text-white">
+                      {cohortMetrics.avgOverall}%
+                    </span>
+                    <span className="text-[9px] font-mono-code uppercase tracking-wider text-emerald-300">
+                      Cohorte
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-mono-code uppercase tracking-wider text-emerald-300">
+                    <Activity className="w-3.5 h-3.5" /> Perfil Conductual
+                  </span>
+                  <h3 className="font-display font-extrabold text-base text-white mt-0.5">
+                    Índice Global de Competencias
+                  </h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Promedio ponderado sobre {candidates.length} candidatos activos.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2 text-xs">
+                {[
+                  { lbl: 'Responsabilidad y Normas', val: cohortMetrics.avgNorms },
+                  { lbl: 'Exactitud Operativa', val: cohortMetrics.avgAccuracy },
+                  { lbl: 'Serenidad Hora Punta', val: cohortMetrics.avgPressure },
+                  { lbl: 'Comunicación Estructurada', val: cohortMetrics.avgBars }
+                ].map((m) => (
+                  <div key={m.lbl}>
+                    <div className="flex justify-between text-[11px] text-slate-300 mb-0.5">
+                      <span>{m.lbl}</span>
+                      <span className="font-mono-code font-semibold text-white">{m.val}/100</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#00A878] to-[#818CF8] transition-all duration-700"
+                        style={{ width: `${m.val}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
       </ScrollReveal>
+
+      {/* TARJETAS OPERATIVAS DE GESTIÓN DIARIA PARA EL EQUIPO DE RR. HH. */}
+      {activeTab === 'ALL' && (
+        <div className="grid lg:grid-cols-3 gap-4">
+          {/* Tarjeta Operativa 1: Próximas Entrevistas Agendadas */}
+          <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-3 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <div className="font-display font-bold text-sm text-[#0B192C] flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-[#4F46E5]" />
+                Agenda de Entrevistas Próximas
+              </div>
+              <span className="text-[11px] font-mono-code font-bold text-[#4F46E5] bg-indigo-50 px-2 py-0.5 rounded-full">
+                {scheduledCount} activas
+              </span>
+            </div>
+            <div className="space-y-2">
+              {candidates.slice(0, 3).map((c) => (
+                <button
+                  key={c.assessmentId}
+                  type="button"
+                  onClick={() => {
+                    setExpandedId(c.assessmentId);
+                    document
+                      .getElementById(`candidate-${c.assessmentId}`)
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }}
+                  className="w-full text-left p-2.5 rounded-2xl bg-slate-50 hover:bg-indigo-50/50 border border-slate-200/80 hover:border-indigo-200 flex items-center justify-between gap-2 transition cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-xs text-[#0B192C] truncate">{c.fullName}</div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {c.interviewSlot || 'Por coordinar'} · {c.assignedBranch}
+                    </div>
+                  </div>
+                  <span className="text-[11px] font-mono-code font-bold px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-[#0B192C] shrink-0">
+                    {c.overallFitScore}%
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Tarjeta Operativa 2: Cobertura y Salud por Sucursal / Sede */}
+          <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-3 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <div className="font-display font-bold text-sm text-[#0B192C] flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-[#00A878]" />
+                Cobertura y Ternas por Sede
+              </div>
+              {branchFilter !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => setBranchFilter('ALL')}
+                  className="text-[11px] font-bold text-[#4F46E5] hover:underline cursor-pointer"
+                >
+                  Ver todas
+                </button>
+              )}
+            </div>
+            <div className="space-y-2">
+              {branchHealth.map((b) => {
+                const active = branchFilter === b.branch;
+                return (
+                  <button
+                    key={b.branch}
+                    type="button"
+                    onClick={() => setBranchFilter(active ? 'ALL' : b.branch)}
+                    className={`w-full text-left p-2.5 rounded-2xl border flex items-center justify-between gap-2 transition cursor-pointer ${
+                      active
+                        ? 'bg-emerald-50 border-[#00A878]'
+                        : 'bg-slate-50 hover:bg-emerald-50/40 border-slate-200/80'
+                    }`}
+                  >
+                    <div>
+                      <div className="font-bold text-xs text-[#0B192C]">{b.branch}</div>
+                      <div className="text-[11px] text-slate-500">
+                        {b.total} evaluados · <strong className="text-[#047857]">{b.highFit} Fit Alto</strong>
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-bold text-[#047857] bg-white px-2.5 py-1 rounded-xl border border-emerald-200">
+                      Filtrar
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Tarjeta Operativa 3: Alertas Preventivas y SLA del Reclutador */}
+          <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-3 shadow-2xs">
+            <div className="font-display font-bold text-sm text-[#0B192C] flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-500" />
+              Alertas y Acciones Prioritarias
+            </div>
+            <div className="space-y-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setDecisionFilter(decisionFilter === 'PENDING_REVIEW' ? 'ALL' : 'PENDING_REVIEW')}
+                className="w-full p-2.5 rounded-2xl bg-amber-50/70 hover:bg-amber-100/70 border border-amber-200 flex items-center justify-between text-left transition cursor-pointer"
+              >
+                <div>
+                  <strong className="text-amber-950 block">Pendientes de decisión RR. HH.</strong>
+                  <span className="text-[11px] text-amber-800">Revisar antes de entrevista presencial</span>
+                </div>
+                <span className="font-display font-extrabold text-base text-amber-900 px-2.5 py-0.5 rounded-xl bg-white border border-amber-200">
+                  {pendingCount}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setBandFilter(bandFilter === 'DISCREPANCY' ? 'ALL' : 'DISCREPANCY')}
+                className="w-full p-2.5 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 flex items-center justify-between text-left transition cursor-pointer"
+              >
+                <div>
+                  <strong className="text-[#0B192C] block">Validar discrepancia en entrevista</strong>
+                  <span className="text-[11px] text-slate-500">Aplicar Pregunta Espejo sugerida</span>
+                </div>
+                <span className="font-display font-extrabold text-base text-[#0B192C] px-2.5 py-0.5 rounded-xl bg-white border border-slate-200">
+                  {discrepancyCount}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('VACANCIES')}
+                className="w-full p-2.5 rounded-2xl bg-emerald-50/60 hover:bg-emerald-100/60 border border-emerald-200 flex items-center justify-between text-left transition cursor-pointer"
+              >
+                <div>
+                  <strong className="text-[#047857] block">Convocatorias con enlaces activos</strong>
+                  <span className="text-[11px] text-emerald-800">Copiar enlace para WhatsApp / Correo</span>
+                </div>
+                <span className="font-display font-extrabold text-base text-[#047857] px-2.5 py-0.5 rounded-xl bg-white border border-emerald-200">
+                  {vacancies.length}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Visible en Primer Plano para Crear Nueva Vacante + Generar Enlace Único */}
       {showNewVacancy && (
@@ -1116,6 +1447,26 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
               <span>
                 Mostrando <strong className="text-[#0B192C]">{filteredCandidates.length}</strong> de {candidates.length}
               </span>
+              <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setCandidateViewMode('CARDS')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                    candidateViewMode === 'CARDS' ? 'bg-[#0B192C] text-white' : 'text-slate-500'
+                  }`}
+                >
+                  <LayoutGrid className="w-3 h-3" /> Tarjetas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCandidateViewMode('LIST')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                    candidateViewMode === 'LIST' ? 'bg-[#0B192C] text-white' : 'text-slate-500'
+                  }`}
+                >
+                  <List className="w-3 h-3" /> Lista
+                </button>
+              </div>
               {(bandFilter !== 'ALL' ||
                 vacancyFilter !== 'ALL' ||
                 branchFilter !== 'ALL' ||
@@ -1138,6 +1489,100 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Vista de Tarjetas Ejecutivas de Candidatos (Resumen visual rápido para RR. HH.) */}
+        {candidateViewMode === 'CARDS' && filteredCandidates.length > 0 && (
+          <div className="p-5 bg-slate-50/50 border-b border-slate-200 grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filteredCandidates.map((c) => {
+              const initials = String(c.fullName || 'CA')
+                .split(' ')
+                .slice(0, 2)
+                .map((w: string) => w[0] || '')
+                .join('')
+                .toUpperCase();
+              const isSelectedCard = expandedId === c.assessmentId;
+              return (
+                <div
+                  key={`card-${c.assessmentId}`}
+                  className={`rounded-2xl bg-white border p-4 space-y-3 transition shadow-2xs ${
+                    isSelectedCard ? 'border-[#00A878] ring-2 ring-[#00A878]/15' : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#0B192C] text-emerald-300 font-display font-extrabold text-xs flex items-center justify-center shrink-0">
+                        {initials}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-display font-bold text-sm text-[#0B192C] truncate">{c.fullName}</div>
+                        <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                          <span className="font-mono-code font-semibold text-slate-700">{c.vacancyCode}</span>
+                          <span>·</span>
+                          <span className="truncate">{c.assignedBranch}</span>
+                        </div>
+                      </div>
+                    </div>
+                    {renderFitBadge(c.fitBand, c.overallFitScore)}
+                  </div>
+
+                  {/* Mini barras de las 4 competencias */}
+                  <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                    {[
+                      { k: 'Normas', v: c.conscientiousnessScore, col: 'bg-[#00A878]' },
+                      { k: 'Exactitud', v: c.attentionScore, col: 'bg-[#4F46E5]' },
+                      { k: 'Hora Punta', v: c.pressureScore, col: 'bg-[#0B192C]' },
+                      { k: 'Comunicación', v: c.barsScore, col: 'bg-emerald-600' }
+                    ].map((bar) => (
+                      <div key={bar.k} className="space-y-0.5">
+                        <div className="flex justify-between text-slate-600">
+                          <span>{bar.k}</span>
+                          <strong className="font-mono-code text-[#0B192C]">{bar.v}%</strong>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                          <div className={`h-full rounded-full ${bar.col}`} style={{ width: `${bar.v}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="space-y-1 text-[11px] text-slate-600">
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#4F46E5]">
+                        <Calendar className="w-3.5 h-3.5" /> {c.interviewSlot || 'Por coordinar'}
+                      </span>
+                      <span
+                        className={`font-bold ${
+                          c.humanDecision === 'PENDING_REVIEW' ? 'text-amber-700' : 'text-emerald-700'
+                        }`}
+                      >
+                        {c.humanDecision}
+                      </span>
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-emerald-800 truncate max-w-full">
+                      <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{c.docsReady || 'DNI vigente'}</span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExpandedId(c.assessmentId);
+                      setTimeout(() => {
+                        document
+                          .getElementById(`candidate-${c.assessmentId}`)
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      }, 60);
+                    }}
+                    className="w-full py-2 rounded-xl bg-[#0B192C] hover:bg-slate-800 text-white font-display font-bold text-xs cursor-pointer transition"
+                  >
+                    Ver Guía STAR y Auditar Decisión
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         <div className="divide-y divide-slate-200">
           {filteredCandidates.length === 0 ? (
