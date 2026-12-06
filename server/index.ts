@@ -54,6 +54,10 @@ export function createApp(customStore?: DualStoreInstance) {
 
     const enriched = rows.map((r) => {
       const branches = JSON.parse(r.branches_json || '[]');
+      let customScript = null;
+      try {
+        if (r.custom_script_json) customScript = JSON.parse(r.custom_script_json);
+      } catch {}
       const applyUrl = `${proto}://${host}/demo?code=${encodeURIComponent(r.code)}`;
       const whatsappShareText = `¡Hola! Te invitamos a postular a la vacante *${r.title}* en ${r.company_name} (${r.shift_label}). Completa tu entrevista rápida con nuestro asistente en 3 minutos ingresando a este enlace: ${applyUrl}`;
       const emailShareSubject = `Invitación a proceso de selección: ${r.title} (${r.code})`;
@@ -61,6 +65,7 @@ export function createApp(customStore?: DualStoreInstance) {
       return {
         ...r,
         branches,
+        customScript,
         applyUrl,
         whatsappShareText,
         emailShareSubject,
@@ -73,7 +78,7 @@ export function createApp(customStore?: DualStoreInstance) {
 
   // 2. Crear nueva vacante y generar enlace único compartible
   app.post('/api/vacancies', (req, res) => {
-    const { title, roleTemplate, shiftLabel, salaryBand, branches } = req.body || {};
+    const { title, roleTemplate, shiftLabel, salaryBand, branches, customScript } = req.body || {};
     const validTemplates = ['CAJA_ATENCION', 'ALMACEN_PICKING'];
 
     if (!title || !String(title).trim() || !validTemplates.includes(roleTemplate) || !shiftLabel) {
@@ -90,8 +95,8 @@ export function createApp(customStore?: DualStoreInstance) {
 
     store.telemetryDb
       .prepare(
-        `INSERT INTO vacancies (code, tenant_id, title, role_template, company_name, company_ruc, shift_label, salary_band, branches_json, prefilter_count, prefilter_cap, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 750, ?)`
+        `INSERT INTO vacancies (code, tenant_id, title, role_template, company_name, company_ruc, shift_label, salary_band, branches_json, custom_script_json, prefilter_count, prefilter_cap, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 750, ?)`
       )
       .run(
         cleanCode,
@@ -100,13 +105,49 @@ export function createApp(customStore?: DualStoreInstance) {
         roleTemplate,
         'Cadenas Retail & Logística Andina S.A.C.',
         '20609841201',
-        shiftLabel,
-        String(salaryBand || 'S/ 1,250 - S/ 1,450 + Beneficios de Ley').slice(0, 60),
+        String(shiftLabel).slice(0, 120),
+        String(salaryBand || 'S/ 1,250 - S/ 1,450 + Beneficios de Ley').slice(0, 80),
         JSON.stringify(Array.isArray(branches) && branches.length ? branches : ['Sede Miraflores', 'Sede Independencia', 'Sede Ate']),
+        customScript ? JSON.stringify(customScript) : '',
         new Date().toISOString()
       );
 
     res.json({ ok: true, code: cleanCode });
+  });
+
+  // 2b. Editar vacante existente (Horario, Turno, Remuneración y Guion Conversacional IA)
+  app.put('/api/vacancies/:code', (req, res) => {
+    const code = String(req.params.code || '');
+    const existing = store.telemetryDb
+      .prepare('SELECT * FROM vacancies WHERE code = ?')
+      .get(code) as any;
+
+    if (!existing) {
+      res.status(404).json({ ok: false, error: 'VACANTE_NO_ENCONTRADA' });
+      return;
+    }
+
+    const { title, roleTemplate, shiftLabel, salaryBand, branches, customScript } = req.body || {};
+    const validTemplates = ['CAJA_ATENCION', 'ALMACEN_PICKING'];
+    const nextTemplate = validTemplates.includes(roleTemplate) ? roleTemplate : existing.role_template;
+
+    store.telemetryDb
+      .prepare(
+        `UPDATE vacancies
+         SET title = ?, role_template = ?, shift_label = ?, salary_band = ?, branches_json = ?, custom_script_json = ?
+         WHERE code = ?`
+      )
+      .run(
+        String(title || existing.title).trim().slice(0, 80),
+        nextTemplate,
+        String(shiftLabel || existing.shift_label).trim().slice(0, 120),
+        String(salaryBand || existing.salary_band).trim().slice(0, 80),
+        Array.isArray(branches) && branches.length ? JSON.stringify(branches) : existing.branches_json,
+        customScript ? JSON.stringify(customScript) : existing.custom_script_json || '',
+        code
+      );
+
+    res.json({ ok: true, code });
   });
 
   // 3. Pre-filtro ético en WhatsApp + Geo-Matching de sede cercana + Fair Use 5x + Creación de Sesión
@@ -190,13 +231,27 @@ export function createApp(customStore?: DualStoreInstance) {
     res.json(status);
   });
 
-  // 5. POST explícito humano para activar la sesión y recibir IDs opacos
+  // 5. POST explícito humano para activar la sesión y recibir IDs opacos (+ Guion personalizado si existe)
   app.post('/api/sessions/:token/activate', (req, res) => {
     const ua = String(req.headers['user-agent'] || '');
     const out = activateSessionHumanPost(req.params.token, ua);
     if (!out.ok) {
       res.status(403).json(out);
       return;
+    }
+    const sess = getInternalSession(req.params.token);
+    if (sess && out.testlets) {
+      const vac = store.telemetryDb
+        .prepare('SELECT custom_script_json FROM vacancies WHERE code = ?')
+        .get(sess.vacancyCode) as any;
+      if (vac?.custom_script_json) {
+        try {
+          const cs = JSON.parse(vac.custom_script_json);
+          if (cs.case1Prompt && out.testlets[0]) out.testlets[0].scenarioPrompt = cs.case1Prompt;
+          if (cs.case2Prompt && out.testlets[1]) out.testlets[1].scenarioPrompt = cs.case2Prompt;
+          if (cs.case3Prompt && out.testlets[2]) out.testlets[2].scenarioPrompt = cs.case3Prompt;
+        } catch {}
+      }
     }
     res.json(out);
   });

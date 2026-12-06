@@ -117,6 +117,31 @@ describe('DILORA AI — Flujo End-to-End API + Enlace Directo + Dashboard + Huma
       }).then((r) => r.json());
       expect(leadRes.ok).toBe(true);
       expect(leadRes.leadId).toContain('lead_');
+
+      // 9. Verificar edición de Horario, Turno y Guion Conversacional IA en Express API
+      const editExpress = await fetch(`${base}/api/vacancies/CAJA-LIMA01`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'Cajero(a) Turno Tarde',
+          roleTemplate: 'CAJA_ATENCION',
+          shiftLabel: 'Turno Tarde Fijo (2:00 p.m. - 10:30 p.m.)',
+          salaryBand: 'S/ 1,400 + Bono Caja',
+          customScript: {
+            case1Prompt: 'Caso Express Editado 1: Cliente solicita cambio de billete en hora punta.',
+            case2Prompt: 'Caso Express Editado 2: Arqueo parcial con diferencia.',
+            case3Prompt: 'Caso Express Editado 3: Atención prioritaria en mostrador.',
+            openQuestion: 'Pregunta abierta Express editada.',
+            interviewSlots: ['Miércoles · 9:00 a. m.']
+          }
+        })
+      }).then((r) => r.json());
+      expect(editExpress.ok).toBe(true);
+
+      const vacAfterExpress = await fetch(`${base}/api/vacancies`).then((r) => r.json());
+      const updatedExpressVac = vacAfterExpress.vacancies.find((v: any) => v.code === 'CAJA-LIMA01');
+      expect(updatedExpressVac.shift_label).toBe('Turno Tarde Fijo (2:00 p.m. - 10:30 p.m.)');
+      expect(updatedExpressVac.customScript.openQuestion).toBe('Pregunta abierta Express editada.');
     } finally {
       server.close();
       store.close();
@@ -166,7 +191,47 @@ describe('DILORA AI — Flujo End-to-End API + Enlace Directo + Dashboard + Huma
     }).then((r) => r.json());
     expect(comp.ok).toBe(true);
 
-    const dash = await apiFetch('/api/dashboard/candidates').then((r) => r.json());
-    expect(dash.candidates.some((c: any) => c.fullName === 'Carmen Flores Vercel')).toBe(true);
+      const dash = await apiFetch('/api/dashboard/candidates').then((r) => r.json());
+      expect(dash.candidates.some((c: any) => c.fullName === 'Carmen Flores Vercel')).toBe(true);
+
+      // Verificar edición de Horario, Turno y Guion Conversacional IA en modo estático Vercel
+      const editVac = await apiFetch('/api/vacancies/CAJA-LIMA01', {
+        method: 'PUT',
+        body: JSON.stringify({
+          title: 'Cajero(a) Turno Mañana',
+          roleTemplate: 'CAJA_ATENCION',
+          shiftLabel: 'Turno Mañana Fijo (7:00 a.m. - 3:45 p.m.)',
+          salaryBand: 'S/ 1,350 + Bono Caja',
+          branches: [{ zone: 'Lima Norte - Independencia', name: 'Sede Norte', address: 'Av. Alfredo Mendiola 3698' }],
+          customScript: {
+            case1Prompt: 'Caso personalizado 1: Cliente reclama promoción vencida.',
+            case2Prompt: 'Caso personalizado 2: Faltante en arqueo parcial.',
+            case3Prompt: 'Caso personalizado 3: Fila rápida en horario escolar.',
+            openQuestion: 'Pregunta abierta personalizada de prueba.',
+            interviewSlots: ['Lunes · 8:30 a. m.', 'Martes · 10:00 a. m.']
+          }
+        })
+      }).then((r) => r.json());
+      expect(editVac.ok).toBe(true);
+      expect(editVac.code).toBe('CAJA-LIMA01');
+
+      const vacsAfter = await apiFetch('/api/vacancies').then((r) => r.json());
+      const editedTarget = vacsAfter.vacancies.find((v: any) => v.code === 'CAJA-LIMA01');
+      expect(editedTarget.shift_label).toBe('Turno Mañana Fijo (7:00 a.m. - 3:45 p.m.)');
+      expect(editedTarget.customScript.openQuestion).toBe('Pregunta abierta personalizada de prueba.');
+
+      const startEdited = await apiFetch('/api/candidate/start', {
+        method: 'POST',
+        body: JSON.stringify({
+          vacancyCode: 'CAJA-LIMA01',
+          fullName: 'Postulante Guion Editado',
+          documentId: '44556677',
+          districtZone: 'Lima Norte - Independencia'
+        })
+      }).then((r) => r.json());
+      const actEdited = await apiFetch(`/api/sessions/${startEdited.sessionToken}/activate`, {
+        method: 'POST'
+      }).then((r) => r.json());
+      expect(actEdited.testlets[0].scenarioPrompt).toContain('Caso personalizado 1');
   });
 });

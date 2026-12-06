@@ -87,7 +87,52 @@ export function sanitizeTranscriptBrowser(rawInput: string) {
   return { cleanText: text, redactedSensitiveCount, injectionAttemptDetected };
 }
 
-function buildBrowserTestlets(roleTemplate: string) {
+export interface VacancyCustomScript {
+  case1Prompt: string;
+  case2Prompt: string;
+  case3Prompt: string;
+  openQuestion: string;
+  interviewSlots: string[];
+}
+
+export function getDefaultScriptForTemplate(roleTemplate: string): VacancyCustomScript {
+  if (roleTemplate === 'ALMACEN_PICKING') {
+    return {
+      case1Prompt:
+        'Debes despachar un lote prioritario. Detectas que una caja tiene etiqueta borrosa aunque el camión ya toca bocina.',
+      case2Prompt:
+        'Un compañero te pide dejar una paleta en el pasillo de evacuación solo por 5 minutos para terminar temprano.',
+      case3Prompt:
+        'Suenan 3 alertas a la vez: (A) derrame líquido en pasillo, (B) correo administrativo y (C) conteo rutinario de cajas vacías.',
+      openQuestion:
+        'Si se cruzan dos despachos urgentes y falta personal en tu turno, ¿cómo organizas tu trabajo sin cometer errores?',
+      interviewSlots: [
+        'Mañana · 9:30 a. m.',
+        'Mañana · 3:30 p. m.',
+        'Jueves · 11:00 a. m.',
+        'Viernes · 10:00 a. m.'
+      ]
+    };
+  }
+  return {
+    case1Prompt:
+      'Hay 6 clientes en fila y el cliente frente a ti entrega un billete de S/ 100 con textura dudosa insistiendo en que estás demorando la cola.',
+    case2Prompt:
+      'Al cerrar turno encuentras un sobrante de S/ 20 que no figura en el ticket rápido y nadie más está en el mostrador.',
+    case3Prompt:
+      'Al mismo tiempo: (A) un adulto mayor pide ayuda con su pedido, (B) llega mercadería que aún no urge reponer y (C) suena un reclamo en mostrador.',
+    openQuestion:
+      'Si un cliente o compañero pierde la paciencia en hora punta, ¿cómo actúas para resolverlo con calma?',
+    interviewSlots: [
+      'Mañana · 9:30 a. m.',
+      'Mañana · 3:30 p. m.',
+      'Jueves · 11:00 a. m.',
+      'Viernes · 10:00 a. m.'
+    ]
+  };
+}
+
+function buildBrowserTestlets(roleTemplate: string, customScript?: VacancyCustomScript | null) {
   const mkId = (idx: number, slot: number) => `opt_${idx}_${slot}_${randomHex(6)}`;
 
   if (roleTemplate === 'ALMACEN_PICKING') {
@@ -96,6 +141,7 @@ function buildBrowserTestlets(roleTemplate: string) {
         index: 0,
         title: 'Caso 1/3 · Verificación Exacta en Despacho',
         scenarioPrompt:
+          customScript?.case1Prompt ||
           'Debes despachar el Lote #A-409 (Frágil · Prioridad Médica). Detectas que una caja tiene etiqueta borrosa aunque el camión ya toca bocina.',
         options: [
           {
@@ -128,6 +174,7 @@ function buildBrowserTestlets(roleTemplate: string) {
         index: 1,
         title: 'Caso 2/3 · Apego a Normas en Hora Punta',
         scenarioPrompt:
+          customScript?.case2Prompt ||
           'Un compañero te pide dejar una paleta en el pasillo de evacuación solo por 5 minutos para terminar temprano.',
         options: [
           {
@@ -160,6 +207,7 @@ function buildBrowserTestlets(roleTemplate: string) {
         index: 2,
         title: 'Caso 3/3 · Priorización Simultánea Bajo Presión',
         scenarioPrompt:
+          customScript?.case3Prompt ||
           'Suenan 3 alertas a la vez: (A) derrame líquido en pasillo, (B) correo administrativo y (C) conteo rutinario de cajas vacías.',
         options: [
           {
@@ -196,6 +244,7 @@ function buildBrowserTestlets(roleTemplate: string) {
       index: 0,
       title: 'Caso 1/3 · Exactitud de Caja en Hora Punta',
       scenarioPrompt:
+        customScript?.case1Prompt ||
         'Hay 6 clientes en fila y el cliente frente a ti entrega un Billete de S/ 100 con textura dudosa insistiendo en que estás demorando la cola.',
       options: [
         {
@@ -228,6 +277,7 @@ function buildBrowserTestlets(roleTemplate: string) {
       index: 1,
       title: 'Caso 2/3 · Integridad y Apego a Procesos',
       scenarioPrompt:
+        customScript?.case2Prompt ||
         'Al cerrar turno encuentras un sobrante de S/ 20 que no figura en el ticket rápido y nadie más está en el mostrador.',
       options: [
         {
@@ -260,6 +310,7 @@ function buildBrowserTestlets(roleTemplate: string) {
       index: 2,
       title: 'Caso 3/3 · Priorización y Trato Bajo Presión',
       scenarioPrompt:
+        customScript?.case3Prompt ||
         'Al mismo tiempo: (A) un adulto mayor pide ayuda con su pedido, (B) llega mercadería que aún no urge reponer y (C) suena un reclamo en mostrador.',
       options: [
         {
@@ -492,6 +543,7 @@ function enrichVacancy(v: any) {
   const emailShareBody = `Hola,\n\nTe invitamos a participar en el proceso de selección para el puesto de ${v.title} en ${v.company_name}.\n\n• Horario: ${v.shift_label}\n• Remuneración: ${v.salary_band}\n\nPara confirmar tu disponibilidad, resolver una breve entrevista interactiva y agendar tu cita presencial en menos de 4 minutos, ingresa al siguiente enlace directo:\n${applyUrl}\n\nAtentamente,\nEquipo de Gestión Humana`;
   return {
     ...v,
+    customScript: v.customScript || getDefaultScriptForTemplate(v.role_template),
     applyUrl,
     whatsappShareText,
     emailShareSubject,
@@ -533,24 +585,26 @@ function handleLocalApi(url: string, init?: RequestInit): Response {
 
   // 2. POST /api/vacancies
   if (pathOnly === '/api/vacancies' && method === 'POST') {
-    const { title, roleTemplate, shiftLabel, salaryBand } = body;
+    const { title, roleTemplate, shiftLabel, salaryBand, customScript } = body;
     if (!title || !String(title).trim()) {
       return jsonResponse({ ok: false, error: 'Ingresa el título del puesto.' }, 400);
     }
+    const tpl = roleTemplate === 'ALMACEN_PICKING' ? 'ALMACEN_PICKING' : 'CAJA_ATENCION';
     const code =
-      (roleTemplate === 'ALMACEN_PICKING' ? 'ALM-' : 'CAJA-') +
+      (tpl === 'ALMACEN_PICKING' ? 'ALM-' : 'CAJA-') +
       Math.random().toString(36).substring(2, 6).toUpperCase();
 
     const newVac = {
       code,
       tenant_id: 'TENANT_DEMO_PE',
       title: String(title).trim().slice(0, 80),
-      role_template: roleTemplate === 'ALMACEN_PICKING' ? 'ALMACEN_PICKING' : 'CAJA_ATENCION',
+      role_template: tpl,
       company_name: 'Cadenas Retail & Logística Andina S.A.C.',
       company_ruc: '20609841201',
-      shift_label: shiftLabel || 'Turnos Rotativos Semanales (48h de ley)',
-      salary_band: salaryBand || 'S/ 1,350 + Beneficios Completos de Ley',
+      shift_label: String(shiftLabel || 'Turnos Rotativos Semanales (48h de ley)').trim(),
+      salary_band: String(salaryBand || 'S/ 1,350 + Beneficios Completos de Ley').trim(),
       branches: ['Sede Independencia', 'Sede Miraflores', 'Sede Ate'],
+      customScript: customScript || getDefaultScriptForTemplate(tpl),
       prefilter_count: 0,
       prefilter_cap: 750,
       created_at: new Date().toISOString()
@@ -558,6 +612,26 @@ function handleLocalApi(url: string, init?: RequestInit): Response {
     state.vacancies.unshift(newVac);
     saveState(state);
     return jsonResponse({ ok: true, code });
+  }
+
+  // 2b. PUT /api/vacancies/:code
+  const editVacMatch = pathOnly.match(/^\/api\/vacancies\/([^/]+)$/);
+  if (editVacMatch && method === 'PUT') {
+    const targetCode = decodeURIComponent(editVacMatch[1]);
+    const vac = state.vacancies.find((v) => v.code === targetCode);
+    if (!vac) return jsonResponse({ ok: false, error: 'VACANTE_NO_ENCONTRADA' }, 404);
+
+    if (body.title) vac.title = String(body.title).trim().slice(0, 80);
+    if (body.roleTemplate) {
+      vac.role_template =
+        body.roleTemplate === 'ALMACEN_PICKING' ? 'ALMACEN_PICKING' : 'CAJA_ATENCION';
+    }
+    if (body.shiftLabel) vac.shift_label = String(body.shiftLabel).trim().slice(0, 120);
+    if (body.salaryBand) vac.salary_band = String(body.salaryBand).trim().slice(0, 80);
+    if (body.customScript) vac.customScript = body.customScript;
+
+    saveState(state);
+    return jsonResponse({ ok: true, code: vac.code });
   }
 
   // 3. POST /api/candidate/start
@@ -568,7 +642,10 @@ function handleLocalApi(url: string, init?: RequestInit): Response {
 
     const assignedBranch = matchNearestBranch(String(body.districtZone || 'Lima'), vac.branches || []);
     const sessionToken = `tok_${randomHex(16)}`;
-    const internalTestlets = buildBrowserTestlets(vac.role_template);
+    const internalTestlets = buildBrowserTestlets(
+      vac.role_template,
+      vac.customScript || getDefaultScriptForTemplate(vac.role_template)
+    );
 
     state.sessions[sessionToken] = {
       sessionToken,

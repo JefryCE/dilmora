@@ -36,11 +36,13 @@ import {
   ShieldCheck,
   ArrowLeft,
   Menu,
-  ChevronRight
+  ChevronRight,
+  Pencil,
+  SlidersHorizontal
 } from 'lucide-react';
 import { BrandLogo } from '../../components/BrandLogo';
 import { AmbientLightSectionBg, AnimatedCounter } from '../../components/MotionEffects';
-import { apiFetch } from '../../shared/apiClient';
+import { apiFetch, getDefaultScriptForTemplate } from '../../shared/apiClient';
 import { openCandidateDossierPdf, openExecutiveCohortPdfReport } from '../../shared/pdfReportBuilder';
 
 interface RecruiterDashboardProps {
@@ -83,14 +85,69 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
   const [overrideError, setOverrideError] = useState('');
   const [savingDecision, setSavingDecision] = useState(false);
 
-  // Modal de Nueva Vacante + Enlace
+  // Modal de Crear / Editar Vacante, Horario, Turno y Guion IA
   const [showNewVacancy, setShowNewVacancy] = useState(false);
+  const [editingVacancyCode, setEditingVacancyCode] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
   const [newTemplate, setNewTemplate] = useState<'CAJA_ATENCION' | 'ALMACEN_PICKING'>('CAJA_ATENCION');
   const [newShift, setNewShift] = useState('Turnos Rotativos Semanales (48h de ley)');
   const [newSalary, setNewSalary] = useState('S/ 1,350 + Beneficios Completos de Ley');
+  const [scriptCase1, setScriptCase1] = useState(() => getDefaultScriptForTemplate('CAJA_ATENCION').case1Prompt);
+  const [scriptCase2, setScriptCase2] = useState(() => getDefaultScriptForTemplate('CAJA_ATENCION').case2Prompt);
+  const [scriptCase3, setScriptCase3] = useState(() => getDefaultScriptForTemplate('CAJA_ATENCION').case3Prompt);
+  const [scriptOpenQ, setScriptOpenQ] = useState(() => getDefaultScriptForTemplate('CAJA_ATENCION').openQuestion);
+  const [slotsText, setSlotsText] = useState(() =>
+    getDefaultScriptForTemplate('CAJA_ATENCION').interviewSlots.join(', ')
+  );
   const [creatingVacancy, setCreatingVacancy] = useState(false);
   const [vacancyError, setVacancyError] = useState('');
+
+  const openCreateVacancyModal = () => {
+    const def = getDefaultScriptForTemplate('CAJA_ATENCION');
+    setEditingVacancyCode(null);
+    setNewTitle('');
+    setNewTemplate('CAJA_ATENCION');
+    setNewShift('Turnos Rotativos Semanales (48h de ley)');
+    setNewSalary('S/ 1,350 + Beneficios Completos de Ley');
+    setScriptCase1(def.case1Prompt);
+    setScriptCase2(def.case2Prompt);
+    setScriptCase3(def.case3Prompt);
+    setScriptOpenQ(def.openQuestion);
+    setSlotsText(def.interviewSlots.join(', '));
+    setVacancyError('');
+    setShowNewVacancy(true);
+  };
+
+  const openEditVacancyModal = (vac: any) => {
+    const tpl = vac.role_template === 'ALMACEN_PICKING' ? 'ALMACEN_PICKING' : 'CAJA_ATENCION';
+    const def = getDefaultScriptForTemplate(tpl);
+    const cs = vac.customScript || def;
+    setEditingVacancyCode(vac.code);
+    setNewTitle(vac.title || '');
+    setNewTemplate(tpl);
+    setNewShift(vac.shift_label || 'Turnos Rotativos Semanales (48h de ley)');
+    setNewSalary(vac.salary_band || 'S/ 1,350 + Beneficios Completos de Ley');
+    setScriptCase1(cs.case1Prompt || def.case1Prompt);
+    setScriptCase2(cs.case2Prompt || def.case2Prompt);
+    setScriptCase3(cs.case3Prompt || def.case3Prompt);
+    setScriptOpenQ(cs.openQuestion || def.openQuestion);
+    setSlotsText(
+      Array.isArray(cs.interviewSlots) && cs.interviewSlots.length
+        ? cs.interviewSlots.join(', ')
+        : def.interviewSlots.join(', ')
+    );
+    setVacancyError('');
+    setShowNewVacancy(true);
+  };
+
+  const handleTemplateSelectChange = (tpl: 'CAJA_ATENCION' | 'ALMACEN_PICKING') => {
+    setNewTemplate(tpl);
+    const def = getDefaultScriptForTemplate(tpl);
+    setScriptCase1(def.case1Prompt);
+    setScriptCase2(def.case2Prompt);
+    setScriptCase3(def.case3Prompt);
+    setScriptOpenQ(def.openQuestion);
+  };
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -328,36 +385,67 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
       setVacancyError('Ingresa el nombre del puesto operativo.');
       return;
     }
+    if (!newShift.trim()) {
+      setVacancyError('Ingresa el horario o turno del puesto.');
+      return;
+    }
     setVacancyError('');
     setCreatingVacancy(true);
+
+    const parsedSlots = slotsText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const customScriptPayload = {
+      case1Prompt: scriptCase1.trim(),
+      case2Prompt: scriptCase2.trim(),
+      case3Prompt: scriptCase3.trim(),
+      openQuestion: scriptOpenQ.trim(),
+      interviewSlots: parsedSlots.length ? parsedSlots : ['Mañana · 9:30 a. m.', 'Jueves · 11:00 a. m.']
+    };
+
     try {
-      const res = await apiFetch('/api/vacancies', {
-        method: 'POST',
+      const endpoint = editingVacancyCode
+        ? `/api/vacancies/${encodeURIComponent(editingVacancyCode)}`
+        : '/api/vacancies';
+      const method = editingVacancyCode ? 'PUT' : 'POST';
+
+      const res = await apiFetch(endpoint, {
+        method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: newTitle.trim(),
           roleTemplate: newTemplate,
-          shiftLabel: newShift,
-          salaryBand: newSalary.trim() || 'S/ 1,350 + Beneficios Completos de Ley'
+          shiftLabel: newShift.trim(),
+          salaryBand: newSalary.trim() || 'S/ 1,350 + Beneficios Completos de Ley',
+          customScript: customScriptPayload
         })
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.code) {
+        const wasEditing = Boolean(editingVacancyCode);
         setShowNewVacancy(false);
-        setNewTitle('');
+        setEditingVacancyCode(null);
         setCrmSection('VACANCIES');
         const vRes = await apiFetch('/api/vacancies').then((r) => r.json());
         if (vRes.ok) {
           setVacancies(vRes.vacancies);
-          const created = vRes.vacancies.find((v: any) => v.code === data.code);
-          if (created) setShareVacancyModal(created);
+          if (!wasEditing) {
+            const created = vRes.vacancies.find((v: any) => v.code === data.code);
+            if (created) setShareVacancyModal(created);
+          }
         }
-        showToast(`Vacante ${data.code} creada con enlace listo para compartir.`);
+        showToast(
+          wasEditing
+            ? `Horario, turno y guion de ${data.code} actualizados correctamente.`
+            : `Vacante ${data.code} creada con enlace listo para compartir.`
+        );
       } else {
-        setVacancyError(data.error || 'No se pudo crear la vacante.');
+        setVacancyError(data.error || 'No se pudo guardar la vacante.');
       }
     } catch {
-      setVacancyError('Error de conexión al crear la vacante.');
+      setVacancyError('Error de conexión al guardar la vacante.');
     } finally {
       setCreatingVacancy(false);
     }
@@ -628,10 +716,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => {
-                setVacancyError('');
-                setShowNewVacancy(true);
-              }}
+              onClick={openCreateVacancyModal}
               className="w-full mt-1 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white font-display font-bold text-[11px] flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <PlusCircle className="w-3.5 h-3.5 text-[#34D399]" />
@@ -744,10 +829,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
 
             <button
               type="button"
-              onClick={() => {
-                setVacancyError('');
-                setShowNewVacancy(true);
-              }}
+              onClick={openCreateVacancyModal}
               className="btn-shine px-4 py-2 rounded-xl bg-[#0B192C] hover:bg-slate-800 text-white font-display font-bold text-xs inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
             >
               <PlusCircle className="w-4 h-4 text-[#10B981]" />
@@ -1556,13 +1638,23 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                         </p>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => onLaunchCandidateForCode(v.code)}
-                        className="shrink-0 inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-[#0B192C] cursor-pointer"
-                      >
-                        Probar enlace <ExternalLink className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openEditVacancyModal(v)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-bold text-amber-900 cursor-pointer transition"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          Editar Horario y Guion
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onLaunchCandidateForCode(v.code)}
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-[#0B192C] cursor-pointer transition"
+                        >
+                          Probar enlace <ExternalLink className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-2.5 pl-3.5">
@@ -1953,12 +2045,12 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
         </div>
       )}
 
-      {/* MODAL PARA CREAR NUEVA VACANTE + ENLACE ÚNICO */}
+      {/* MODAL PARA CREAR O EDITAR VACANTE, HORARIO, TURNO Y GUION CONVERSACIONAL IA */}
       {showNewVacancy && (
         <div className="fixed inset-0 z-50 bg-[#0B192C]/70 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateVacancy}
-            className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 space-y-4 shadow-2xl relative border-2 border-[#0B192C]"
+            className="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-6 sm:p-7 space-y-4 shadow-2xl relative border-2 border-[#0B192C]"
           >
             <button
               type="button"
@@ -1970,77 +2062,175 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
 
             <div>
               <span className="inline-block text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-900">
-                Nueva Convocatoria Operativa
+                {editingVacancyCode ? `Editando Convocatoria · ${editingVacancyCode}` : 'Nueva Convocatoria Operativa'}
               </span>
               <h3 className="font-display font-extrabold text-xl text-[#0B192C] mt-1.5">
-                Crear Vacante y Generar Enlace Único
+                {editingVacancyCode
+                  ? 'Editar Puesto, Horario, Turno y Guion IA'
+                  : 'Configurar Vacante, Horario y Guion Conversacional'}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Al publicar recibirás al instante el enlace directo y los mensajes listos para enviar por WhatsApp o correo.
+                Personaliza libremente el horario/turno, la remuneración, los bloques de entrevista y las preguntas que hará el asistente IA.
               </p>
             </div>
 
             <div className="space-y-3.5 text-xs sm:text-sm">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nombre del Puesto Operativo
-                </label>
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  placeholder="Ej. Cajero(a) Turno Completo Sede Sur"
-                  value={newTitle}
-                  onChange={(e) => {
-                    setNewTitle(e.target.value);
-                    if (vacancyError) setVacancyError('');
-                  }}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                />
-              </div>
-
               <div className="grid sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Guion Conversacional IA
+                    Nombre del Puesto Operativo
                   </label>
-                  <select
-                    value={newTemplate}
-                    onChange={(e) => setNewTemplate(e.target.value as any)}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs sm:text-sm bg-white"
-                  >
-                    <option value="CAJA_ATENCION">Caja, Tienda y Atención</option>
-                    <option value="ALMACEN_PICKING">Almacén, Picking y Despacho</option>
-                  </select>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ej. Cajero(a) Turno Completo Sede Sur"
+                    value={newTitle}
+                    onChange={(e) => {
+                      setNewTitle(e.target.value);
+                      if (vacancyError) setVacancyError('');
+                    }}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs sm:text-sm"
+                  />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Horario / Turno
+                    Banda Salarial y Beneficios
                   </label>
-                  <select
-                    value={newShift}
-                    onChange={(e) => setNewShift(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs sm:text-sm bg-white"
-                  >
-                    <option>Turnos Rotativos Semanales (48h de ley)</option>
-                    <option>Turno Mañana Fijo (7:00 a.m. - 3:45 p.m.)</option>
-                    <option>Turno Tarde Fijo (2:00 p.m. - 10:30 p.m.)</option>
-                  </select>
+                  <input
+                    type="text"
+                    required
+                    value={newSalary}
+                    onChange={(e) => setNewSalary(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs sm:text-sm"
+                  />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Banda Salarial y Beneficios
+              {/* HORARIO Y TURNO 100% EDITABLE + ATAJOS RÁPIDOS */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                <label className="block text-xs font-bold text-[#0B192C]">
+                  Horario y Turno de Trabajo (escribe libremente o usa una plantilla rápida)
                 </label>
                 <input
                   type="text"
                   required
-                  value={newSalary}
-                  onChange={(e) => setNewSalary(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  placeholder="Ej. Lunes a Sábado de 8:00 a.m. a 5:00 p.m. (Descanso Domingos)"
+                  value={newShift}
+                  onChange={(e) => setNewShift(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium"
                 />
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {[
+                    'Turnos Rotativos Semanales (48h de ley)',
+                    'Turno Mañana Fijo (7:00 a.m. - 3:45 p.m.)',
+                    'Turno Tarde Fijo (2:00 p.m. - 10:30 p.m.)',
+                    'Part-Time (23h semanales · Tarde/Noche)',
+                    'Lunes a Viernes (8:30 a.m. - 6:00 p.m.)'
+                  ].map((presetShift) => (
+                    <button
+                      key={presetShift}
+                      type="button"
+                      onClick={() => setNewShift(presetShift)}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition cursor-pointer ${
+                        newShift === presetShift
+                          ? 'bg-[#0B192C] text-white border-[#0B192C]'
+                          : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300'
+                      }`}
+                    >
+                      {presetShift}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* HORARIOS DISPONIBLES PARA AUTO-AGENDAR ENTREVISTA */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Bloques horarios para entrevista presencial (separados por coma)
+                </label>
+                <input
+                  type="text"
+                  value={slotsText}
+                  onChange={(e) => setSlotsText(e.target.value)}
+                  placeholder="Mañana · 9:30 a. m., Mañana · 3:30 p. m., Jueves · 11:00 a. m."
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
+                />
+              </div>
+
+              {/* EDITOR COMPLETO DEL GUION CONVERSACIONAL IA */}
+              <div className="p-4 rounded-2xl bg-emerald-50/40 border border-emerald-200/90 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-display font-bold text-xs sm:text-sm text-[#0B192C] flex items-center gap-1.5">
+                    <SlidersHorizontal className="w-4 h-4 text-[#00A878]" />
+                    Editor del Guion Conversacional IA
+                  </span>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="text-slate-500 font-semibold">Base:</span>
+                    <select
+                      value={newTemplate}
+                      onChange={(e) => handleTemplateSelectChange(e.target.value as any)}
+                      className="rounded-xl border border-slate-300 px-2.5 py-1 text-xs font-semibold bg-white"
+                    >
+                      <option value="CAJA_ATENCION">Caja, Tienda y Atención</option>
+                      <option value="ALMACEN_PICKING">Almacén, Picking y Despacho</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-2.5 text-xs">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Caso 1 del Chat (Exactitud y Verificación)
+                    </label>
+                    <textarea
+                      rows={2}
+                      required
+                      value={scriptCase1}
+                      onChange={(e) => setScriptCase1(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Caso 2 del Chat (Normas e Integridad)
+                    </label>
+                    <textarea
+                      rows={2}
+                      required
+                      value={scriptCase2}
+                      onChange={(e) => setScriptCase2(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Caso 3 del Chat (Priorización en Hora Punta)
+                    </label>
+                    <textarea
+                      rows={2}
+                      required
+                      value={scriptCase3}
+                      onChange={(e) => setScriptCase3(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Pregunta Abierta Final para el Postulante
+                    </label>
+                    <textarea
+                      rows={2}
+                      required
+                      value={scriptOpenQ}
+                      onChange={(e) => setScriptOpenQ(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -2053,7 +2243,10 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => setShowNewVacancy(false)}
+                onClick={() => {
+                  setShowNewVacancy(false);
+                  setEditingVacancyCode(null);
+                }}
                 className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
               >
                 Cancelar
@@ -2063,7 +2256,11 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                 disabled={creatingVacancy}
                 className="btn-shine px-5 py-2.5 rounded-xl bg-[#00A878] hover:bg-[#047857] disabled:opacity-60 text-white text-xs font-display font-bold cursor-pointer"
               >
-                {creatingVacancy ? 'Generando enlace...' : 'Publicar y Generar Enlace Único'}
+                {creatingVacancy
+                  ? 'Guardando...'
+                  : editingVacancyCode
+                  ? 'Guardar Cambios en Vacante y Guion'
+                  : 'Publicar y Generar Enlace Único'}
               </button>
             </div>
           </form>

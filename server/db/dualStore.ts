@@ -58,6 +58,7 @@ export function createDualStore(dataDir?: string): DualStoreInstance {
       shift_label TEXT NOT NULL,
       salary_band TEXT NOT NULL,
       branches_json TEXT NOT NULL,
+      custom_script_json TEXT DEFAULT '',
       prefilter_count INTEGER DEFAULT 0,
       prefilter_cap INTEGER DEFAULT 750,
       created_at TEXT NOT NULL
@@ -115,6 +116,9 @@ export function createDualStore(dataDir?: string): DualStoreInstance {
     );
   `);
 
+  try {
+    telemetryDb.exec("ALTER TABLE vacancies ADD COLUMN custom_script_json TEXT DEFAULT ''");
+  } catch {}
   try {
     telemetryDb.exec("ALTER TABLE assessment_telemetry ADD COLUMN interview_slot TEXT DEFAULT ''");
   } catch {}

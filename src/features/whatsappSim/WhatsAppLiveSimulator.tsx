@@ -96,6 +96,14 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
   }, []);
 
   const selectedVacancy = vacancies.find((v) => v.code === selectedCode) || vacancies[0];
+  const activeInterviewSlots: string[] =
+    Array.isArray(selectedVacancy?.customScript?.interviewSlots) &&
+    selectedVacancy.customScript.interviewSlots.length > 0
+      ? selectedVacancy.customScript.interviewSlots
+      : INTERVIEW_SLOTS;
+  const activeOpenQuestion: string =
+    selectedVacancy?.customScript?.openQuestion ||
+    'Si un cliente o compañero pierde la paciencia en hora punta, ¿cómo actúas?';
   const shareUrl =
     selectedVacancy?.applyUrl ||
     `${window.location.origin}/demo?code=${encodeURIComponent(selectedCode)}`;
@@ -614,7 +622,7 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
                     </div>
 
                     <p className="text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
-                      <strong>1. Pregunta abierta:</strong> Si un cliente o compañero pierde la paciencia en hora punta, ¿cómo actúas?
+                      <strong>1. Pregunta abierta:</strong> {activeOpenQuestion}
                     </p>
 
                     <div className="space-y-1">
@@ -710,7 +718,7 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
                         3. Elige horario para tu entrevista en {assignedBranch}:
                       </span>
                       <div className="grid grid-cols-2 gap-1.5">
-                        {INTERVIEW_SLOTS.map((slot) => (
+                        {activeInterviewSlots.map((slot) => (
                           <button
                             key={slot}
                             type="button"
