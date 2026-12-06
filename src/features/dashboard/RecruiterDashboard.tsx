@@ -47,6 +47,8 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
   const [overrideTarget, setOverrideTarget] = useState<string | null>(null);
   const [overrideDecision, setOverrideDecision] = useState('CONVOCADO_ENTREVISTA');
   const [overrideNote, setOverrideNote] = useState('');
+  const [overrideError, setOverrideError] = useState('');
+  const [savingDecision, setSavingDecision] = useState(false);
 
   // Nueva Vacante con Plantillas Legales Cerradas
   const [showNewVacancy, setShowNewVacancy] = useState(false);
@@ -146,21 +148,36 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
   };
 
   const handleSaveHumanDecision = async (assessmentId: string) => {
-    if (overrideNote.trim().length < 6) return;
-    const res = await fetch('/api/dashboard/human-decision', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        assessmentId,
-        decision: overrideDecision,
-        justification: overrideNote
-      })
-    });
-    if (res.ok) {
+    const trimmed = overrideNote.trim();
+    if (trimmed.length < 6) {
+      setOverrideError(`Ingresa al menos 6 caracteres de justificación (llevas ${trimmed.length}).`);
+      return;
+    }
+    setOverrideError('');
+    setSavingDecision(true);
+    try {
+      const res = await fetch('/api/dashboard/human-decision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          assessmentId,
+          decision: overrideDecision,
+          justification: trimmed
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setOverrideError(data.error || 'No se pudo registrar la decisión. Intenta nuevamente.');
+        return;
+      }
       setOverrideTarget(null);
       setOverrideNote('');
       await loadAll();
       showToast('Decisión humana registrada en el AI Audit Log inmutable.');
+    } catch {
+      setOverrideError('Error de conexión con el servidor al guardar la decisión.');
+    } finally {
+      setSavingDecision(false);
     }
   };
 
@@ -741,6 +758,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                           onClick={() => {
                             setOverrideTarget(c.assessmentId);
                             setOverrideDecision('CONVOCADO_ENTREVISTA');
+                            setOverrideError('');
                           }}
                           className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0B192C] text-white font-bold hover:bg-slate-800 cursor-pointer"
                         >
@@ -784,21 +802,35 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                             type="text"
                             placeholder="Justificación objetiva del reclutador (mín. 6 caracteres)"
                             value={overrideNote}
-                            onChange={(e) => setOverrideNote(e.target.value)}
-                            className="rounded-xl border border-slate-300 px-3 py-2"
+                            onChange={(e) => {
+                              setOverrideNote(e.target.value);
+                              if (overrideError) setOverrideError('');
+                            }}
+                            className={`rounded-xl border px-3 py-2 ${
+                              overrideError ? 'border-amber-500 bg-amber-50/40' : 'border-slate-300'
+                            }`}
                           />
                         </div>
+                        {overrideError && (
+                          <p className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                            {overrideError}
+                          </p>
+                        )}
                         <div className="flex gap-2">
                           <button
                             type="button"
+                            disabled={savingDecision}
                             onClick={() => handleSaveHumanDecision(c.assessmentId)}
-                            className="px-4 py-2 rounded-xl bg-[#00A878] hover:bg-[#047857] text-white font-bold cursor-pointer"
+                            className="px-4 py-2 rounded-xl bg-[#00A878] hover:bg-[#047857] disabled:opacity-60 text-white font-bold cursor-pointer"
                           >
-                            Confirmar y Auditar
+                            {savingDecision ? 'Guardando...' : 'Confirmar y Auditar'}
                           </button>
                           <button
                             type="button"
-                            onClick={() => setOverrideTarget(null)}
+                            onClick={() => {
+                              setOverrideTarget(null);
+                              setOverrideError('');
+                            }}
                             className="px-3 py-2 rounded-xl border border-slate-200 text-slate-600 cursor-pointer"
                           >
                             Cancelar
