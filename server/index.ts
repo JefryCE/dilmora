@@ -494,6 +494,11 @@ export function createApp(customStore?: DualStoreInstance) {
     res.json({ ok: true, leadId });
   });
 
+  // 13. Reconciliación opcional de registros locales hacia el servidor
+  app.post('/api/sync', (_req, res) => {
+    res.json({ ok: true, syncedCandidates: 0, syncedVacancies: 0 });
+  });
+
   // 14. Webhook Oficial Meta WhatsApp Cloud API (Verificación + HMAC-SHA256 + Inbound Zero-Cost)
   app.get('/api/webhooks/whatsapp', (req, res) => {
     const mode = req.query['hub.mode'];

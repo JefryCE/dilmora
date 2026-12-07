@@ -42,7 +42,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '../../components/BrandLogo';
 import { AmbientLightSectionBg, AnimatedCounter } from '../../components/MotionEffects';
-import { apiFetch, getDefaultScriptForTemplate } from '../../shared/apiClient';
+import { apiFetch, getDefaultScriptForTemplate, syncBrowserCacheToCloud } from '../../shared/apiClient';
 import { openCandidateDossierPdf, openExecutiveCohortPdfReport } from '../../shared/pdfReportBuilder';
 
 interface RecruiterDashboardProps {
@@ -158,20 +158,37 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
   };
 
   const loadAll = async () => {
-    const [vRes, cRes] = await Promise.all([
-      apiFetch('/api/vacancies').then((r) => r.json()),
-      apiFetch('/api/dashboard/candidates').then((r) => r.json())
-    ]);
-    if (vRes.ok) setVacancies(vRes.vacancies);
-    if (cRes.ok) {
-      setCandidates(cRes.candidates);
-      setAuditLogs(cRes.auditLogs || []);
-      setLastSync(new Date().toLocaleTimeString());
+    try {
+      const [vRes, cRes] = await Promise.all([
+        apiFetch('/api/vacancies').then((r) => r.json()),
+        apiFetch('/api/dashboard/candidates').then((r) => r.json())
+      ]);
+      if (vRes.ok) setVacancies(vRes.vacancies);
+      if (cRes.ok) {
+        setCandidates(cRes.candidates);
+        setAuditLogs(cRes.auditLogs || []);
+        setLastSync(new Date().toLocaleTimeString());
+      }
+    } catch {
+      // Mantener último estado sincronizado ante micro-cortes de red
     }
   };
 
   useEffect(() => {
-    loadAll();
+    syncBrowserCacheToCloud().finally(() => {
+      loadAll();
+    });
+    const pollId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadAll();
+      }
+    }, 5000);
+    const onFocus = () => loadAll();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(pollId);
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
 
   const selectedCandidate = useMemo(

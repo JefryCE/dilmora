@@ -22,7 +22,7 @@ interface ConversationalCaseFlowProps {
   testlets: ClientTestlet[];
   initialLockedIndices: number[];
   onTestletsUpdated: (newTestlets: ClientTestlet[], locked: number[]) => void;
-  onFinishedAllTestlets: (rjpComfort: number) => void;
+  onFinishedAllTestlets: (rjpComfort: number, selectedOpaqueIds?: string[]) => void;
 }
 
 /**
@@ -43,6 +43,7 @@ export const VerticalJobScene3D: React.FC<ConversationalCaseFlowProps> = ({
     return 0;
   });
   const [answersHistory, setAnswersHistory] = useState<Array<{ q: string; a: string }>>([]);
+  const [chosenOpaqueIds, setChosenOpaqueIds] = useState<string[]>([]);
   const [showRjpStep, setShowRjpStep] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -61,6 +62,7 @@ export const VerticalJobScene3D: React.FC<ConversationalCaseFlowProps> = ({
         })
       });
       if (res.ok) {
+        setChosenOpaqueIds((prev) => [...prev, opt.opaqueId]);
         setAnswersHistory((prev) => [
           ...prev,
           { q: current.title.replace(/^Escena/i, 'Caso'), a: opt.label }
@@ -109,7 +111,7 @@ export const VerticalJobScene3D: React.FC<ConversationalCaseFlowProps> = ({
               <button
                 key={score}
                 type="button"
-                onClick={() => onFinishedAllTestlets(score)}
+                onClick={() => onFinishedAllTestlets(score, chosenOpaqueIds)}
                 className="py-2.5 rounded-xl bg-[#0B192C] hover:bg-[#00A878] text-white font-display font-extrabold text-sm transition cursor-pointer shadow-2xs"
               >
                 {score}

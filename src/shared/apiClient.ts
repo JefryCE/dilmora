@@ -877,18 +877,59 @@ function handleLocalApi(url: string, init?: RequestInit): Response {
     return jsonResponse({ ok: true, leadId });
   }
 
+  // 12. POST /api/sync
+  if (pathOnly === '/api/sync' && method === 'POST') {
+    return jsonResponse({ ok: true, syncedCandidates: 0, syncedVacancies: 0 });
+  }
+
   return jsonResponse({ ok: false, error: 'ENDPOINT_NOT_FOUND' }, 404);
 }
 
 export async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
   try {
-    const res = await fetch(url, init);
+    const res = await fetch(url, {
+      cache: 'no-store',
+      ...init
+    });
     const contentType = res.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {
       return res;
     }
   } catch {
-    // Si el servidor Express no está corriendo (entorno estático / Vercel), usa el motor local persistente
+    // Si el servidor Express/Cloud no está disponible (p. ej. test unitario local sin red), usa el motor local persistente
   }
   return handleLocalApi(url, init);
+}
+
+let syncTriggered = false;
+
+/**
+ * Si el usuario llenó previamente una postulación o creó una vacante cuando el navegador operaba en caché local,
+ * sincroniza automáticamente esos registros hacia el backend Cloud compartido de Vercel (/api/sync).
+ */
+export async function syncBrowserCacheToCloud(): Promise<void> {
+  if (syncTriggered || typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+  syncTriggered = true;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    const localCandidates = Array.isArray(parsed?.candidates)
+      ? parsed.candidates.filter((c: any) => c?.assessmentId && !String(c.assessmentId).startsWith('ev_seed_'))
+      : [];
+    const localVacancies = Array.isArray(parsed?.vacancies) ? parsed.vacancies : [];
+
+    if (localCandidates.length === 0 && localVacancies.length <= 2) return;
+
+    await fetch('/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        candidates: localCandidates,
+        vacancies: localVacancies
+      })
+    });
+  } catch {
+    // Ignorar silenciosamente si no hay red
+  }
 }

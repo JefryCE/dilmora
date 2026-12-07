@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { VerticalJobScene3D, ClientTestlet } from '../simulation3d/VerticalJobScene3D';
 import { AmbientLightSectionBg, ScrollReveal, Tilt3DCard } from '../../components/MotionEffects';
-import { apiFetch } from '../../shared/apiClient';
+import { apiFetch, syncBrowserCacheToCloud } from '../../shared/apiClient';
 
 interface WhatsAppLiveSimulatorProps {
   initialVacancyCode?: string;
@@ -75,6 +75,7 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
   const [assignedBranch, setAssignedBranch] = useState('');
   const [testlets, setTestlets] = useState<ClientTestlet[]>([]);
   const [lockedIndices, setLockedIndices] = useState<number[]>([]);
+  const [selectedOpaqueIds, setSelectedOpaqueIds] = useState<string[]>([]);
   const [rjpComfort, setRjpComfort] = useState<number>(5);
 
   const [selectedSlot, setSelectedSlot] = useState<string>(INTERVIEW_SLOTS[0]);
@@ -90,19 +91,22 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
   const [finalFeedback, setFinalFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [starting, setStarting] = useState(false);
+  const [submittingFinal, setSubmittingFinal] = useState(false);
 
   useEffect(() => {
-    apiFetch('/api/vacancies')
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.vacancies?.length) {
-          setVacancies(d.vacancies);
-          if (!d.vacancies.some((v: any) => v.code === selectedCode)) {
-            setSelectedCode(d.vacancies[0].code);
+    syncBrowserCacheToCloud().finally(() => {
+      apiFetch('/api/vacancies')
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.vacancies?.length) {
+            setVacancies(d.vacancies);
+            if (!d.vacancies.some((v: any) => v.code === selectedCode)) {
+              setSelectedCode(d.vacancies[0].code);
+            }
           }
-        }
-      })
-      .catch(() => {});
+        })
+        .catch(() => {});
+    });
   }, []);
 
   const selectedVacancy = vacancies.find((v) => v.code === selectedCode) || vacancies[0];
@@ -239,23 +243,35 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
   };
 
   const handleConfirmAndSubmitAll = async () => {
-    const cleanToSend = sanitizedPreview ? sanitizedPreview.cleanText : rawVoiceDraft;
-    const docsSummary = checkedDocs.length > 0 ? checkedDocs.join(' + ') : 'DNI por validar';
-    const res = await apiFetch(`/api/sessions/${sessionToken}/complete`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        rjpComfort,
-        confirmedTranscript: cleanToSend,
-        sourceUtm: 'ENLACE_WHATSAPP',
-        interviewSlot: selectedSlot,
-        docsReady: docsSummary
-      })
-    });
-    const data = await res.json();
-    if (data.ok) {
-      setFinalFeedback(data.candidateStrengthsFeedback);
-      setStep('DONE');
+    if (submittingFinal) return;
+    setErrorMsg('');
+    setSubmittingFinal(true);
+    try {
+      const cleanToSend = sanitizedPreview ? sanitizedPreview.cleanText : rawVoiceDraft;
+      const docsSummary = checkedDocs.length > 0 ? checkedDocs.join(' + ') : 'DNI por validar';
+      const res = await apiFetch(`/api/sessions/${sessionToken}/complete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rjpComfort,
+          confirmedTranscript: cleanToSend,
+          sourceUtm: 'ENLACE_WHATSAPP',
+          interviewSlot: selectedSlot,
+          docsReady: docsSummary,
+          selectedOpaqueIds
+        })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        setFinalFeedback(data.candidateStrengthsFeedback);
+        setStep('DONE');
+      } else {
+        setErrorMsg(data.error || 'No se pudo registrar la postulación. Intenta nuevamente.');
+      }
+    } catch {
+      setErrorMsg('Error de conexión al guardar tu postulación. Verifica tu señal e intenta de nuevo.');
+    } finally {
+      setSubmittingFinal(false);
     }
   };
 
@@ -697,8 +713,9 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
                         setTestlets(newT);
                         setLockedIndices(locked);
                       }}
-                      onFinishedAllTestlets={(comfort) => {
+                      onFinishedAllTestlets={(comfort, opIds) => {
                         setRjpComfort(comfort);
+                        if (opIds && opIds.length) setSelectedOpaqueIds(opIds);
                         setStep('VOICE_CONFIRM');
                       }}
                     />
@@ -831,12 +848,15 @@ export const WhatsAppLiveSimulator: React.FC<WhatsAppLiveSimulatorProps> = ({
                       </div>
                     </div>
 
+                    {errorMsg && <p className="text-xs text-red-600 font-semibold">{errorMsg}</p>}
+
                     <button
                       type="button"
+                      disabled={submittingFinal}
                       onClick={handleConfirmAndSubmitAll}
-                      className="w-full min-h-[48px] rounded-xl bg-[#00A878] hover:bg-[#047857] text-white font-display font-bold text-xs uppercase tracking-wide shadow-sm cursor-pointer"
+                      className="w-full min-h-[48px] rounded-xl bg-[#00A878] hover:bg-[#047857] disabled:opacity-65 text-white font-display font-bold text-xs uppercase tracking-wide shadow-sm cursor-pointer"
                     >
-                      Confirmar Postulación y Agendar Cita
+                      {submittingFinal ? 'Guardando postulación en el CRM...' : 'Confirmar Postulación y Agendar Cita'}
                     </button>
                   </div>
                 )}

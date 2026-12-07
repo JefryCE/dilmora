@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { createDualStore } from '../server/db/dualStore.js';
 import { createApp } from '../server/index.js';
 import { apiFetch, getDefaultScriptForTemplate } from '../src/shared/apiClient.js';
+// @ts-ignore — Vercel Serverless Handler ESM
+import vercelCloudHandler from '../api/index.js';
+import http from 'node:http';
 
 describe('DILORA AI — Flujo End-to-End API + Enlace Directo + Dashboard + Human Override + ARCO', () => {
   it('Completa el ciclo completo de un postulante y audita Ceguera de Modalidad y Supresión ARCO', async () => {
@@ -236,5 +239,67 @@ describe('DILORA AI — Flujo End-to-End API + Enlace Directo + Dashboard + Huma
         method: 'POST'
       }).then((r) => r.json());
       expect(actEdited.testlets[0].scenarioPrompt).toContain('Caso personalizado 1');
+  });
+
+  it('Sincroniza postulaciones desde Celular hacia PC usando el Backend Cloud Serverless de Vercel (api/index.js)', async () => {
+    const cloudServer = http.createServer((req, res) => vercelCloudHandler(req, res));
+    await new Promise<void>((resolve) => cloudServer.listen(0, resolve));
+    const addr = cloudServer.address() as { port: number };
+    const cloudBase = `http://127.0.0.1:${addr.port}`;
+
+    try {
+      // 1. Postulante abre el enlace desde su CELULAR e inicia evaluación
+      const startMob = await fetch(`${cloudBase}/api?__path=/api/candidate/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          vacancyCode: 'CAJA-LIMA01',
+          fullName: 'Postulante Real Desde Celular',
+          documentId: '74889911',
+          phone: '+51 987 111 222',
+          districtZone: 'Callao / Ventanilla'
+        })
+      }).then((r) => r.json());
+      expect(startMob.ok).toBe(true);
+      expect(startMob.sessionToken).toContain('tok_v2.');
+
+      const actMob = await fetch(
+        `${cloudBase}/api?__path=/api/sessions/${encodeURIComponent(startMob.sessionToken)}/activate`,
+        { method: 'POST' }
+      ).then((r) => r.json());
+      expect(actMob.ok).toBe(true);
+      const chosenIds = actMob.testlets.map((t: any) => t.options[0].opaqueId);
+
+      // Simular reinicio de instancia Serverless (cold-start) entre preguntas y envío final
+      delete (globalThis as any).__DILORA_CLOUD_STATE__;
+
+      const compMob = await fetch(
+        `${cloudBase}/api?__path=/api/sessions/${encodeURIComponent(startMob.sessionToken)}/complete`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            rjpComfort: 5,
+            confirmedTranscript: 'Atiendo con calma, respeto el protocolo y aviso al encargado.',
+            interviewSlot: 'Jueves · 11:00 a. m.',
+            docsReady: 'DNI / CE vigente + Carné de Sanidad vigente',
+            selectedOpaqueIds: chosenIds
+          })
+        }
+      ).then((r) => r.json());
+      expect(compMob.ok).toBe(true);
+
+      // 2. Reclutador consulta desde su PC y ve de inmediato al postulante registrado desde el celular
+      const pcDash = await fetch(`${cloudBase}/api?__path=/api/dashboard/candidates`).then((r) => r.json());
+      expect(pcDash.ok).toBe(true);
+      const savedFromPhone = pcDash.candidates.find(
+        (c: any) => c.fullName === 'Postulante Real Desde Celular'
+      );
+      expect(savedFromPhone).toBeDefined();
+      expect(savedFromPhone.overallFitScore).toBeGreaterThanOrEqual(90);
+      expect(savedFromPhone.interviewSlot).toBe('Jueves · 11:00 a. m.');
+    } finally {
+      cloudServer.close();
+    }
   });
 });
