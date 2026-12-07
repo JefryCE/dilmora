@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { createDualStore } from '../server/db/dualStore.js';
 import { createApp } from '../server/index.js';
-import { apiFetch, getDefaultScriptForTemplate } from '../src/shared/apiClient.js';
+import {
+  apiFetch,
+  getDefaultScriptForTemplate,
+  mergeSnapshotsMonotonic
+} from '../src/shared/apiClient.js';
 // @ts-ignore — Vercel Serverless Handler ESM
 import vercelCloudHandler from '../api/index.js';
 import http from 'node:http';
@@ -298,6 +302,23 @@ describe('DILORA AI — Flujo End-to-End API + Enlace Directo + Dashboard + Huma
       expect(savedFromPhone).toBeDefined();
       expect(savedFromPhone.overallFitScore).toBeGreaterThanOrEqual(90);
       expect(savedFromPhone.interviewSlot).toBe('Jueves · 11:00 a. m.');
+
+      // 3. Simular alternancia entre Contenedor A (4+ candidatos) y Contenedor B recién iniciado (3 semillas)
+      const snapContainerA = await fetch(`${cloudBase}/api?__path=/api/dashboard/snapshot`).then((r) => r.json());
+      expect(snapContainerA.ok).toBe(true);
+      expect(snapContainerA.candidates.some((c: any) => c.fullName === 'Postulante Real Desde Celular')).toBe(true);
+
+      const staleContainerBSnapshot = {
+        vacancies: snapContainerA.vacancies,
+        candidates: snapContainerA.candidates.filter((c: any) => String(c.assessmentId).startsWith('ev_seed_')),
+        auditLogs: []
+      };
+
+      // La fusión monotónica CRDT impide que el postulante desaparezca al tocar un contenedor rezagado
+      const { merged, serverNeedsHeal } = mergeSnapshotsMonotonic(snapContainerA, staleContainerBSnapshot);
+      expect(serverNeedsHeal).toBe(true);
+      expect(merged.candidates.some((c: any) => c.fullName === 'Postulante Real Desde Celular')).toBe(true);
+      expect(merged.candidates[0].fullName).toBe('Postulante Real Desde Celular');
     } finally {
       cloudServer.close();
     }

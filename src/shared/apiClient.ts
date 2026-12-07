@@ -828,6 +828,25 @@ function handleLocalApi(url: string, init?: RequestInit): Response {
     });
   }
 
+  // 8b. GET /api/dashboard/snapshot
+  if (pathOnly === '/api/dashboard/snapshot' && method === 'GET') {
+    const byId = new Map(state.candidates.map((c) => [c.assessmentId, c]));
+    const enrichedLogs = state.auditLogs.map((l) => {
+      const c = byId.get(l.assessment_id);
+      return {
+        ...l,
+        candidateName: l.candidateName || c?.fullName || 'Candidato',
+        vacancyCode: l.vacancyCode || c?.vacancyCode || '---'
+      };
+    });
+    return jsonResponse({
+      ok: true,
+      vacancies: state.vacancies.map(enrichVacancy),
+      candidates: state.candidates,
+      auditLogs: enrichedLogs
+    });
+  }
+
   // 9. POST /api/dashboard/human-decision
   if (pathOnly === '/api/dashboard/human-decision' && method === 'POST') {
     const { assessmentId, decision, justification } = body;
@@ -885,6 +904,134 @@ function handleLocalApi(url: string, init?: RequestInit): Response {
   return jsonResponse({ ok: false, error: 'ENDPOINT_NOT_FOUND' }, 404);
 }
 
+const CRDT_SNAPSHOT_KEY = 'dilora_crdt_snapshot_v2';
+const SEED_EPOCH = '2026-01-01T10:00:00.000Z';
+
+interface CrdtSnapshot {
+  vacancies: any[];
+  candidates: any[];
+  auditLogs: any[];
+}
+
+let memoryCrdt: CrdtSnapshot | null = null;
+
+function loadCrdtSnapshot(): CrdtSnapshot {
+  if (memoryCrdt) return memoryCrdt;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(CRDT_SNAPSHOT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.candidates) && Array.isArray(parsed.vacancies)) {
+          memoryCrdt = {
+            vacancies: parsed.vacancies,
+            candidates: parsed.candidates,
+            auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : []
+          };
+          return memoryCrdt;
+        }
+      }
+    }
+  } catch {}
+  memoryCrdt = { vacancies: [], candidates: [], auditLogs: [] };
+  return memoryCrdt;
+}
+
+function saveCrdtSnapshot(snap: CrdtSnapshot) {
+  memoryCrdt = snap;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(CRDT_SNAPSHOT_KEY, JSON.stringify(snap));
+    }
+  } catch {}
+}
+
+/**
+ * Fusión monotónica CRDT (LWW-Element-Set por updatedAt):
+ * Garantiza que aunque Vercel balancee entre múltiples contenedores Serverless,
+ * ningún candidato, entrevista agendada, vacante editada o decisión humana desaparezca ni parpadee.
+ */
+export function mergeSnapshotsMonotonic(
+  known: CrdtSnapshot,
+  incoming: CrdtSnapshot
+): { merged: CrdtSnapshot; serverNeedsHeal: boolean } {
+  let serverNeedsHeal = false;
+
+  // 1. Vacantes (clave = code)
+  const vacMap = new Map<string, any>();
+  for (const v of incoming.vacancies || []) {
+    if (v?.code) vacMap.set(v.code, v);
+  }
+  for (const kv of known.vacancies || []) {
+    if (!kv?.code) continue;
+    const sv = vacMap.get(kv.code);
+    if (!sv) {
+      vacMap.set(kv.code, kv);
+      serverNeedsHeal = true;
+    } else {
+      const kTs = String(kv.updatedAt || kv.created_at || SEED_EPOCH);
+      const sTs = String(sv.updatedAt || sv.created_at || SEED_EPOCH);
+      if (kTs > sTs) {
+        vacMap.set(kv.code, { ...sv, ...kv });
+        serverNeedsHeal = true;
+      }
+    }
+  }
+  const mergedVacancies = Array.from(vacMap.values()).map(enrichVacancy);
+
+  // 2. Candidatos (clave = assessmentId)
+  const candMap = new Map<string, any>();
+  for (const c of incoming.candidates || []) {
+    if (c?.assessmentId) candMap.set(c.assessmentId, c);
+  }
+  for (const kc of known.candidates || []) {
+    if (!kc?.assessmentId) continue;
+    const sc = candMap.get(kc.assessmentId);
+    if (!sc) {
+      candMap.set(kc.assessmentId, kc);
+      serverNeedsHeal = true;
+    } else {
+      const kTs = String(kc.updatedAt || kc.createdAt || SEED_EPOCH);
+      const sTs = String(sc.updatedAt || sc.createdAt || SEED_EPOCH);
+      if (kTs > sTs || (kc.isArcoAnonymized && !sc.isArcoAnonymized)) {
+        candMap.set(kc.assessmentId, { ...sc, ...kc });
+        serverNeedsHeal = true;
+      }
+    }
+  }
+  const mergedCandidates = Array.from(candMap.values()).sort((a, b) => {
+    const ta = String(a.createdAt || SEED_EPOCH);
+    const tb = String(b.createdAt || SEED_EPOCH);
+    if (tb !== ta) return tb.localeCompare(ta);
+    return String(a.assessmentId).localeCompare(String(b.assessmentId));
+  });
+
+  // 3. Logs de auditoría (clave = log_id)
+  const logMap = new Map<string, any>();
+  for (const l of incoming.auditLogs || []) {
+    if (l?.log_id) logMap.set(l.log_id, l);
+  }
+  for (const kl of known.auditLogs || []) {
+    if (!kl?.log_id) continue;
+    if (!logMap.has(kl.log_id)) {
+      logMap.set(kl.log_id, kl);
+      serverNeedsHeal = true;
+    }
+  }
+  const mergedLogs = Array.from(logMap.values()).sort((a, b) =>
+    String(b.created_at || '').localeCompare(String(a.created_at || ''))
+  );
+
+  return {
+    merged: {
+      vacancies: mergedVacancies,
+      candidates: mergedCandidates,
+      auditLogs: mergedLogs
+    },
+    serverNeedsHeal
+  };
+}
+
 export async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
   try {
     const res = await fetch(url, {
@@ -893,12 +1040,121 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
     });
     const contentType = res.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {
+      // Write-through CRDT local en mutaciones para reflejo inmediato sin esperar a otros contenedores
+      const method = (init?.method || 'GET').toUpperCase();
+      if (method !== 'GET') {
+        try {
+          const cloned = await res.clone().json();
+          if (cloned?.ok) {
+            const cur = loadCrdtSnapshot();
+            if (cloned.candidate?.assessmentId) {
+              const { merged } = mergeSnapshotsMonotonic(cur, {
+                vacancies: [],
+                candidates: [cloned.candidate],
+                auditLogs: []
+              });
+              saveCrdtSnapshot(merged);
+            } else if (cloned.vacancy?.code) {
+              const { merged } = mergeSnapshotsMonotonic(cur, {
+                vacancies: [cloned.vacancy],
+                candidates: [],
+                auditLogs: []
+              });
+              saveCrdtSnapshot(merged);
+            } else if (url.includes('/api/dashboard/human-decision') && init?.body) {
+              const reqBody = JSON.parse(String(init.body));
+              const nowIso = cloned.updatedAt || new Date().toISOString();
+              const updatedCandidates = cur.candidates.map((c) =>
+                c.assessmentId === reqBody.assessmentId
+                  ? {
+                      ...c,
+                      humanDecision: reqBody.decision,
+                      humanOverrideNote: String(reqBody.justification || '').trim(),
+                      updatedAt: nowIso
+                    }
+                  : c
+              );
+              saveCrdtSnapshot({ ...cur, candidates: updatedCandidates });
+            } else if (url.includes('/api/privacy/arco-delete') && init?.body) {
+              const reqBody = JSON.parse(String(init.body));
+              const nowIso = new Date().toISOString();
+              const updatedCandidates = cur.candidates.map((c) =>
+                c.candidateUuid === reqBody.candidateUuid
+                  ? {
+                      ...c,
+                      candidateUuid: null,
+                      isArcoAnonymized: true,
+                      fullName: 'Registro Anonimizado (Derecho ARCO Ley 29733)',
+                      phoneMasked: '---',
+                      assignedBranch: 'Estadística Anónima',
+                      updatedAt: nowIso
+                    }
+                  : c
+              );
+              saveCrdtSnapshot({ ...cur, candidates: updatedCandidates });
+            }
+          }
+        } catch {}
+      }
       return res;
     }
   } catch {
     // Si el servidor Express/Cloud no está disponible (p. ej. test unitario local sin red), usa el motor local persistente
   }
   return handleLocalApi(url, init);
+}
+
+let healInFlight = false;
+
+/**
+ * Obtiene el estado completo del CRM en 1 sola llamada atómica (/api/dashboard/snapshot),
+ * aplica fusión monotónica CRDT contra el estado conocido para evitar parpadeos entre contenedores
+ * y repara automáticamente en segundo plano cualquier contenedor Serverless rezagado (/api/sync).
+ */
+export async function fetchDashboardSnapshot(): Promise<{
+  ok: boolean;
+  vacancies: any[];
+  candidates: any[];
+  auditLogs: any[];
+}> {
+  const res = await apiFetch('/api/dashboard/snapshot');
+  const data = await res.json();
+  if (!data?.ok) {
+    const fallback = loadCrdtSnapshot();
+    return { ok: true, ...fallback };
+  }
+
+  const known = loadCrdtSnapshot();
+  const { merged, serverNeedsHeal } = mergeSnapshotsMonotonic(known, {
+    vacancies: data.vacancies || [],
+    candidates: data.candidates || [],
+    auditLogs: data.auditLogs || []
+  });
+  saveCrdtSnapshot(merged);
+
+  if (serverNeedsHeal && !healInFlight && typeof window !== 'undefined') {
+    healInFlight = true;
+    fetch('/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        vacancies: merged.vacancies,
+        candidates: merged.candidates,
+        auditLogs: merged.auditLogs
+      })
+    })
+      .catch(() => {})
+      .finally(() => {
+        healInFlight = false;
+      });
+  }
+
+  return {
+    ok: true,
+    vacancies: merged.vacancies,
+    candidates: merged.candidates,
+    auditLogs: merged.auditLogs
+  };
 }
 
 let syncTriggered = false;
@@ -920,6 +1176,14 @@ export async function syncBrowserCacheToCloud(): Promise<void> {
     const localVacancies = Array.isArray(parsed?.vacancies) ? parsed.vacancies : [];
 
     if (localCandidates.length === 0 && localVacancies.length <= 2) return;
+
+    const known = loadCrdtSnapshot();
+    const { merged } = mergeSnapshotsMonotonic(known, {
+      vacancies: localVacancies,
+      candidates: localCandidates,
+      auditLogs: []
+    });
+    saveCrdtSnapshot(merged);
 
     await fetch('/api/sync', {
       method: 'POST',

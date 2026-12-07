@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Link2,
   Copy,
@@ -42,7 +42,12 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '../../components/BrandLogo';
 import { AmbientLightSectionBg, AnimatedCounter } from '../../components/MotionEffects';
-import { apiFetch, getDefaultScriptForTemplate, syncBrowserCacheToCloud } from '../../shared/apiClient';
+import {
+  apiFetch,
+  fetchDashboardSnapshot,
+  getDefaultScriptForTemplate,
+  syncBrowserCacheToCloud
+} from '../../shared/apiClient';
 import { openCandidateDossierPdf, openExecutiveCohortPdfReport } from '../../shared/pdfReportBuilder';
 
 interface RecruiterDashboardProps {
@@ -157,20 +162,23 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
     setTimeout(() => setToastMsg(''), 3800);
   };
 
+  const loadInFlightRef = useRef(false);
+
   const loadAll = async () => {
+    if (loadInFlightRef.current) return;
+    loadInFlightRef.current = true;
     try {
-      const [vRes, cRes] = await Promise.all([
-        apiFetch('/api/vacancies').then((r) => r.json()),
-        apiFetch('/api/dashboard/candidates').then((r) => r.json())
-      ]);
-      if (vRes.ok) setVacancies(vRes.vacancies);
-      if (cRes.ok) {
-        setCandidates(cRes.candidates);
-        setAuditLogs(cRes.auditLogs || []);
+      const snap = await fetchDashboardSnapshot();
+      if (snap.ok) {
+        setVacancies(snap.vacancies);
+        setCandidates(snap.candidates);
+        setAuditLogs(snap.auditLogs || []);
         setLastSync(new Date().toLocaleTimeString());
       }
     } catch {
       // Mantener último estado sincronizado ante micro-cortes de red
+    } finally {
+      loadInFlightRef.current = false;
     }
   };
 
@@ -182,7 +190,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
       if (document.visibilityState === 'visible') {
         loadAll();
       }
-    }, 5000);
+    }, 6000);
     const onFocus = () => loadAll();
     window.addEventListener('focus', onFocus);
     return () => {
@@ -1182,7 +1190,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                     </button>
                   </div>
                   <div className="space-y-2">
-                    {candidates.slice(0, 3).map((c) => (
+                    {candidates.slice(0, 5).map((c) => (
                       <button
                         key={c.assessmentId}
                         type="button"

@@ -10,11 +10,13 @@ import path from 'node:path';
  * y soporte automático opcional para Vercel KV / Upstash Redis si se configuran variables REST.
  */
 
-const STATE_FILE = path.join(os.tmpdir(), 'dilora_cloud_state_v2.json');
+const STATE_FILE = path.join(os.tmpdir(), 'dilora_cloud_state_v3.json');
+const CONTAINER_ID = crypto.randomBytes(4).toString('hex');
+const SEED_EPOCH = '2026-01-01T10:00:00.000Z';
 const HMAC_SECRET = process.env.DILORA_HMAC_SECRET || 'dilora_cloud_hmac_v2_enterprise_secret_2026';
 const KV_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
 const KV_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
-const KV_KEY = 'dilora:cloud:state:v2';
+const KV_KEY = 'dilora:cloud:state:v3';
 
 function randomHex(len) {
   return crypto.randomBytes(Math.ceil(len / 2)).toString('hex').slice(0, len);
@@ -82,7 +84,6 @@ function getDefaultScriptForTemplate(roleTemplate) {
 }
 
 function createInitialSeedState() {
-  const now = new Date().toISOString();
   return {
     vacancies: [
       {
@@ -98,7 +99,8 @@ function createInitialSeedState() {
         customScript: getDefaultScriptForTemplate('CAJA_ATENCION'),
         prefilter_count: 142,
         prefilter_cap: 750,
-        created_at: now
+        created_at: '2026-01-01T10:02:00.000Z',
+        updatedAt: SEED_EPOCH
       },
       {
         code: 'ALM-CALLAO2',
@@ -113,7 +115,8 @@ function createInitialSeedState() {
         customScript: getDefaultScriptForTemplate('ALMACEN_PICKING'),
         prefilter_count: 98,
         prefilter_cap: 750,
-        created_at: now
+        created_at: '2026-01-01T10:01:00.000Z',
+        updatedAt: SEED_EPOCH
       }
     ],
     candidates: [
@@ -153,7 +156,8 @@ function createInitialSeedState() {
         docsReady: 'DNI vigente + Certiadulto + Carné Sanidad',
         retention30d: 'ACTIVE',
         integrityHash: '98f2a17c0e44b19d',
-        createdAt: now
+        createdAt: '2026-01-01T10:03:00.000Z',
+        updatedAt: SEED_EPOCH
       },
       {
         assessmentId: 'ev_seed_002',
@@ -191,7 +195,8 @@ function createInitialSeedState() {
         docsReady: 'DNI vigente + Certijoven (MTPE)',
         retention30d: 'PENDING',
         integrityHash: '4c81e902d11a77e5',
-        createdAt: now
+        createdAt: '2026-01-01T10:02:00.000Z',
+        updatedAt: SEED_EPOCH
       },
       {
         assessmentId: 'ev_seed_003',
@@ -228,7 +233,8 @@ function createInitialSeedState() {
         docsReady: 'DNI vigente (pendiente Carné Sanidad)',
         retention30d: 'PENDING',
         integrityHash: 'f103d882144a99c1',
-        createdAt: now
+        createdAt: '2026-01-01T10:01:00.000Z',
+        updatedAt: SEED_EPOCH
       }
     ],
     auditLogs: [
@@ -241,7 +247,7 @@ function createInitialSeedState() {
         justification: 'Perfil de alta confiabilidad operativa validado por Selección',
         candidateName: 'Rosa Elena Quispe Huamán (49 años)',
         vacancyCode: 'CAJA-LIMA01',
-        created_at: now
+        created_at: SEED_EPOCH
       }
     ],
     sessions: {},
@@ -718,9 +724,30 @@ export default async function handler(req, res) {
     return sendJson(res, 200, {
       ok: true,
       mode: 'VERCEL_CLOUD_SERVERLESS',
+      containerId: CONTAINER_ID,
       candidatesCount: state.candidates.length,
       vacanciesCount: state.vacancies.length,
       timestamp: new Date().toISOString()
+    });
+  }
+
+  // 0b. GET /api/dashboard/snapshot — Lectura atómica en 1 sola llamada (evita concurrencia multi-contenedor)
+  if (pathOnly === '/api/dashboard/snapshot' && method === 'GET') {
+    const byId = new Map(state.candidates.map((c) => [c.assessmentId, c]));
+    const enrichedLogs = state.auditLogs.map((l) => {
+      const c = byId.get(l.assessment_id);
+      return {
+        ...l,
+        candidateName: l.candidateName || c?.fullName || 'Candidato',
+        vacancyCode: l.vacancyCode || c?.vacancyCode || '---'
+      };
+    });
+    return sendJson(res, 200, {
+      ok: true,
+      containerId: CONTAINER_ID,
+      vacancies: state.vacancies.map((v) => enrichVacancy(v, origin)),
+      candidates: state.candidates,
+      auditLogs: enrichedLogs
     });
   }
 
@@ -759,11 +786,12 @@ export default async function handler(req, res) {
       customScript: customScript || getDefaultScriptForTemplate(tpl),
       prefilter_count: 0,
       prefilter_cap: 750,
-      created_at: new Date().toISOString()
+      created_at: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
     };
     state.vacancies.unshift(newVac);
     await saveCloudState(state);
-    return sendJson(res, 200, { ok: true, code });
+    return sendJson(res, 200, { ok: true, code, vacancy: enrichVacancy(newVac, origin) });
   }
 
   // 2b. PUT /api/vacancies/:code
@@ -782,9 +810,10 @@ export default async function handler(req, res) {
     if (body.salaryBand) vac.salary_band = String(body.salaryBand).trim().slice(0, 80);
     if (Array.isArray(body.branches) && body.branches.length) vac.branches = body.branches;
     if (body.customScript) vac.customScript = body.customScript;
+    vac.updatedAt = new Date().toISOString();
 
     await saveCloudState(state);
-    return sendJson(res, 200, { ok: true, code: vac.code });
+    return sendJson(res, 200, { ok: true, code: vac.code, vacancy: enrichVacancy(vac, origin) });
   }
 
   // 3. POST /api/candidate/start
@@ -955,7 +984,8 @@ export default async function handler(req, res) {
       docsReady: String(body.docsReady || 'DNI / CE vigente'),
       retention30d: 'PENDING',
       integrityHash: randomHex(16),
-      createdAt: now
+      createdAt: now,
+      updatedAt: now
     };
 
     state.candidates.unshift(newCandidate);
@@ -970,6 +1000,7 @@ export default async function handler(req, res) {
     return sendJson(res, 200, {
       ok: true,
       assessmentId,
+      candidate: newCandidate,
       assignedBranch: sess.assignedBranch,
       interviewSlot: newCandidate.interviewSlot,
       candidateStrengthsFeedback
@@ -1004,9 +1035,11 @@ export default async function handler(req, res) {
       });
     }
     const cand = state.candidates.find((c) => c.assessmentId === assessmentId);
+    const now = new Date().toISOString();
     if (cand) {
       cand.humanDecision = String(decision);
       cand.humanOverrideNote = String(justification).trim().slice(0, 240);
+      cand.updatedAt = now;
       state.auditLogs.unshift({
         log_id: `log_${randomHex(8)}`,
         tenant_id: 'TENANT_DEMO_PE',
@@ -1016,11 +1049,11 @@ export default async function handler(req, res) {
         justification: cand.humanOverrideNote,
         candidateName: cand.fullName,
         vacancyCode: cand.vacancyCode,
-        created_at: new Date().toISOString()
+        created_at: now
       });
       await saveCloudState(state);
     }
-    return sendJson(res, 200, { ok: true });
+    return sendJson(res, 200, { ok: true, updatedAt: now });
   }
 
   // 10. POST /api/privacy/arco-delete
@@ -1033,6 +1066,7 @@ export default async function handler(req, res) {
       cand.fullName = 'Registro Anonimizado (Derecho ARCO Ley 29733)';
       cand.phoneMasked = '---';
       cand.assignedBranch = 'Estadística Anónima';
+      cand.updatedAt = new Date().toISOString();
       await saveCloudState(state);
     }
     return sendJson(res, 200, { ok: true, deletedPii: true });
@@ -1046,37 +1080,76 @@ export default async function handler(req, res) {
     return sendJson(res, 200, { ok: true, leadId });
   }
 
-  // 12. POST /api/sync — Reconciliación idempotente de registros guardados previamente en un navegador/celular
+  // 12. POST /api/sync — Fusión CRDT monotónica (LWW-Element-Set por updatedAt) entre contenedores y clientes
   if (pathOnly === '/api/sync' && method === 'POST') {
     let syncedCandidates = 0;
     let syncedVacancies = 0;
+    let syncedLogs = 0;
 
     if (Array.isArray(body.vacancies)) {
-      for (const v of body.vacancies) {
-        if (!v?.code) continue;
-        const existing = state.vacancies.find((item) => item.code === v.code);
-        if (!existing) {
-          state.vacancies.unshift(v);
+      for (const incoming of body.vacancies) {
+        if (!incoming?.code) continue;
+        const cleanVac = { ...incoming };
+        delete cleanVac.applyUrl;
+        delete cleanVac.demoUrl;
+        delete cleanVac.whatsappShareText;
+        delete cleanVac.emailShareSubject;
+        delete cleanVac.emailShareBody;
+
+        const idx = state.vacancies.findIndex((item) => item.code === cleanVac.code);
+        if (idx === -1) {
+          state.vacancies.unshift(cleanVac);
           syncedVacancies++;
+        } else {
+          const curTs = String(state.vacancies[idx].updatedAt || state.vacancies[idx].created_at || SEED_EPOCH);
+          const incTs = String(cleanVac.updatedAt || cleanVac.created_at || SEED_EPOCH);
+          if (incTs > curTs) {
+            state.vacancies[idx] = { ...state.vacancies[idx], ...cleanVac };
+            syncedVacancies++;
+          }
         }
       }
     }
 
     if (Array.isArray(body.candidates)) {
-      for (const c of body.candidates) {
-        if (!c?.assessmentId || String(c.assessmentId).startsWith('ev_seed_')) continue;
-        const exists = state.candidates.some((item) => item.assessmentId === c.assessmentId);
-        if (!exists) {
-          state.candidates.unshift(c);
+      for (const incoming of body.candidates) {
+        if (!incoming?.assessmentId) continue;
+        const idx = state.candidates.findIndex((item) => item.assessmentId === incoming.assessmentId);
+        if (idx === -1) {
+          state.candidates.push(incoming);
           syncedCandidates++;
+        } else {
+          const curTs = String(state.candidates[idx].updatedAt || state.candidates[idx].createdAt || SEED_EPOCH);
+          const incTs = String(incoming.updatedAt || incoming.createdAt || SEED_EPOCH);
+          if (incTs > curTs || (incoming.isArcoAnonymized && !state.candidates[idx].isArcoAnonymized)) {
+            state.candidates[idx] = { ...state.candidates[idx], ...incoming };
+            syncedCandidates++;
+          }
         }
       }
+      state.candidates.sort((a, b) => {
+        const ta = String(a.createdAt || SEED_EPOCH);
+        const tb = String(b.createdAt || SEED_EPOCH);
+        if (tb !== ta) return tb.localeCompare(ta);
+        return String(a.assessmentId).localeCompare(String(b.assessmentId));
+      });
     }
 
-    if (syncedCandidates > 0 || syncedVacancies > 0) {
+    if (Array.isArray(body.auditLogs)) {
+      for (const l of body.auditLogs) {
+        if (!l?.log_id) continue;
+        if (!state.auditLogs.some((item) => item.log_id === l.log_id)) {
+          state.auditLogs.push(l);
+          syncedLogs++;
+        }
+      }
+      state.auditLogs.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+    }
+
+    if (syncedCandidates > 0 || syncedVacancies > 0 || syncedLogs > 0) {
       await saveCloudState(state);
     }
-    return sendJson(res, 200, { ok: true, syncedCandidates, syncedVacancies });
+    return sendJson(res, 200, { ok: true, syncedCandidates, syncedVacancies, syncedLogs });
   }
 
   return sendJson(res, 404, { ok: false, error: 'ENDPOINT_NOT_FOUND', pathOnly });

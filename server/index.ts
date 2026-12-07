@@ -420,6 +420,98 @@ export function createApp(customStore?: DualStoreInstance) {
     res.json({ ok: true, candidates, auditLogs });
   });
 
+  // 10b. Snapshot atómico unificado para el CRM (evita 2 llamadas paralelas en cada refresco)
+  app.get('/api/dashboard/snapshot', (req, res) => {
+    const proto = String(req.headers['x-forwarded-proto'] || 'http');
+    const host = String(req.headers.host || 'localhost:3400');
+
+    const vacRows = store.telemetryDb
+      .prepare('SELECT * FROM vacancies WHERE tenant_id = ? ORDER BY created_at DESC')
+      .all('TENANT_DEMO_PE') as any[];
+
+    const vacancies = vacRows.map((r) => {
+      const branches = JSON.parse(r.branches_json || '[]');
+      let customScript = null;
+      try {
+        if (r.custom_script_json) customScript = JSON.parse(r.custom_script_json);
+      } catch {}
+      const applyUrl = `${proto}://${host}/postular?code=${encodeURIComponent(r.code)}`;
+      const demoUrl = `${proto}://${host}/demo?code=${encodeURIComponent(r.code)}`;
+      const whatsappShareText = `¡Hola! Te invitamos a postular a la vacante *${r.title}* en ${r.company_name} (${r.shift_label}). Completa tu entrevista rápida con nuestro asistente en 3 minutos ingresando a este enlace oficial: ${applyUrl}`;
+      const emailShareSubject = `Invitación a proceso de selección: ${r.title} (${r.code})`;
+      const emailShareBody = `Hola,\n\nTe invitamos a participar en el proceso de selección para el puesto de ${r.title} en ${r.company_name}.\n\n• Horario: ${r.shift_label}\n• Remuneración: ${r.salary_band}\n\nPara confirmar tu disponibilidad, resolver una breve entrevista interactiva y agendar tu cita presencial en menos de 4 minutos, ingresa al siguiente enlace directo:\n${applyUrl}\n\nAtentamente,\nEquipo de Gestión Humana`;
+      return {
+        ...r,
+        branches,
+        customScript,
+        applyUrl,
+        demoUrl,
+        whatsappShareText,
+        emailShareSubject,
+        emailShareBody
+      };
+    });
+
+    const telemetryRows = store.telemetryDb
+      .prepare('SELECT * FROM assessment_telemetry WHERE tenant_id = ? ORDER BY created_at DESC')
+      .all('TENANT_DEMO_PE') as any[];
+    const piiRows = store.piiVaultDb.prepare('SELECT * FROM candidates_pii').all() as any[];
+    const piiMap = new Map<string, any>(piiRows.map((p) => [p.candidate_uuid, p]));
+
+    const candidates = telemetryRows.map((t) => {
+      const pii = t.candidate_uuid ? piiMap.get(t.candidate_uuid) : null;
+      return {
+        assessmentId: t.assessment_id,
+        candidateUuid: t.candidate_uuid,
+        isArcoAnonymized: !pii,
+        fullName: pii ? pii.full_name : 'Registro Anonimizado (Derecho ARCO Ley 29733)',
+        phoneMasked: pii ? pii.phone_masked : '---',
+        assignedBranch: pii ? pii.assigned_branch : 'Estadística Anónima',
+        conadisOptInBadge: pii && pii.conadis_voluntary_optin === 1 ? 'Opt-In Voluntario Ley 29973' : null,
+        vacancyCode: t.vacancy_code,
+        sourceUtm: t.source_utm,
+        conscientiousnessScore: t.conscientiousness_score,
+        attentionScore: t.attention_score,
+        pressureScore: t.pressure_score,
+        barsScore: t.bars_score,
+        overallFitScore: t.overall_fit_score,
+        fitBand: t.fit_band,
+        discrepancyFlag: Boolean(t.discrepancy_flag),
+        overqualificationNote: Boolean(t.overqualification_note),
+        mirrorQuestion: t.mirror_question,
+        starQuestions: JSON.parse(t.star_questions_json || '[]'),
+        onboardingTip: t.onboarding_tip,
+        sanitizedTranscript: t.sanitized_transcript,
+        sessionReliability: t.session_reliability,
+        humanDecision: t.human_decision,
+        humanOverrideNote: t.human_override_note,
+        interviewSlot: t.interview_slot || 'Mañana · 10:00 a. m.',
+        docsReady: t.docs_ready || 'DNI vigente + Certiadulto',
+        retention30d: t.retention_30d,
+        integrityHash: t.integrity_hash,
+        createdAt: t.created_at,
+        updatedAt: t.created_at
+      };
+    });
+
+    const candidateLookup = new Map(candidates.map((c) => [c.assessmentId, c]));
+    const auditLogs = (
+      store.telemetryDb
+        .prepare('SELECT * FROM ai_audit_logs WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 25')
+        .all('TENANT_DEMO_PE') as any[]
+    ).map((log) => {
+      const cand = candidateLookup.get(log.assessment_id);
+      return {
+        ...log,
+        candidateName: cand ? cand.fullName : 'Evaluación histórica / archivada',
+        vacancyCode: cand ? cand.vacancyCode : '---',
+        assignedBranch: cand ? cand.assignedBranch : '---'
+      };
+    });
+
+    res.json({ ok: true, vacancies, candidates, auditLogs });
+  });
+
   // 11. Supervisión y Decisión Humana Obligatoria (Human Override - EU AI Act Anexo III Art. 14)
   app.post('/api/dashboard/human-decision', (req, res) => {
     const { assessmentId, decision, justification } = req.body || {};
