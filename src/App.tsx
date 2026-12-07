@@ -9,12 +9,20 @@ import { ContactPage } from './features/pages/ContactPage';
 import { WhatsAppLiveSimulator } from './features/whatsappSim/WhatsAppLiveSimulator';
 import { RecruiterDashboard } from './features/dashboard/RecruiterDashboard';
 import { FloatingQuickDock, ScrollProgressBeam } from './components/MotionEffects';
-import { Building2, PlayCircle, ShieldCheck, Menu, X, ArrowUpRight, Mail, MapPin } from 'lucide-react';
+import { TrustGovernanceModal, GovernanceTab } from './components/TrustGovernanceModal';
+import { Building2, PlayCircle, ShieldCheck, Menu, X, ArrowUpRight, Mail, MapPin, Lock } from 'lucide-react';
 
 const MultiPageShell: React.FC = () => {
   const { path, query, navigate } = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [governanceOpen, setGovernanceOpen] = useState(false);
+  const [governanceTab, setGovernanceTab] = useState<GovernanceTab>('PRIVACY');
+
+  const openGovernance = (tab: GovernanceTab = 'PRIVACY') => {
+    setGovernanceTab(tab);
+    setGovernanceOpen(true);
+  };
 
   useEffect(() => {
     const onScroll = () => {
@@ -44,9 +52,52 @@ const MultiPageShell: React.FC = () => {
   if (path === '/empresas') {
     return (
       <RecruiterDashboard
-        onLaunchCandidateForCode={(code) => go(`/demo?code=${encodeURIComponent(code)}`)}
+        onLaunchCandidateForCode={(code) => go(`/postular?code=${encodeURIComponent(code)}`)}
+        onLaunchDemoForCode={(code) => go(`/demo?code=${encodeURIComponent(code)}`)}
         onBackToWebsite={() => go('/')}
       />
+    );
+  }
+
+  // Vista Limpia Exclusiva para el Postulante Real (/postular?code=...) sin paneles comerciales ni distractores de RR. HH.
+  if (path === '/postular') {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#F1F5F9] text-[#0B192C]">
+        <header className="bg-white border-b border-slate-200 px-4 py-3">
+          <div className="max-w-lg mx-auto flex items-center justify-between gap-3">
+            <BrandLogo size="sm" darkText />
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#047857] bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+              <Lock className="w-3 h-3" /> Canal Oficial de Selección
+            </span>
+          </div>
+        </header>
+
+        <main className="flex-1 px-3 sm:px-6 py-6 flex items-center justify-center">
+          <WhatsAppLiveSimulator
+            initialVacancyCode={candidateCode}
+            candidateOnlyMode
+            onOpenPrivacyCenter={() => openGovernance('PRIVACY')}
+          />
+        </main>
+
+        <footer className="py-4 px-4 text-center text-[11px] text-slate-500 space-x-3">
+          <span>Proceso 100% gratuito · Protegido por Ley N.° 29733</span>
+          <span>·</span>
+          <button
+            type="button"
+            onClick={() => openGovernance('PRIVACY')}
+            className="font-semibold text-[#0B192C] hover:underline cursor-pointer"
+          >
+            Privacidad y Derechos ARCO
+          </button>
+        </footer>
+
+        <TrustGovernanceModal
+          open={governanceOpen}
+          initialTab={governanceTab}
+          onClose={() => setGovernanceOpen(false)}
+        />
+      </div>
     );
   }
 
@@ -185,6 +236,8 @@ const MultiPageShell: React.FC = () => {
             <WhatsAppLiveSimulator
               initialVacancyCode={candidateCode}
               onCompletedAndGoDashboard={() => go('/empresas')}
+              onOpenCandidateView={(code) => go(`/postular?code=${encodeURIComponent(code)}`)}
+              onOpenPrivacyCenter={() => openGovernance('PRIVACY')}
             />
           </div>
         )}
@@ -309,17 +362,40 @@ const MultiPageShell: React.FC = () => {
 
             <div className="space-y-3">
               <div className="font-display font-bold text-white text-sm tracking-tight">Gobernanza y Contacto</div>
-              <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2">
+              <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2.5">
                 <p className="text-slate-300 leading-relaxed flex items-start gap-2">
                   <ShieldCheck className="w-4 h-4 text-[#34D399] shrink-0 mt-0.5" />
                   <span>
                     Protección de Datos Personales (Ley N.° 29733), Inclusión Laboral (Ley N.° 29973) e IA con supervisión humana.
                   </span>
                 </p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openGovernance('PRIVACY')}
+                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-semibold text-emerald-300 transition cursor-pointer"
+                  >
+                    Aviso de Privacidad & DPA
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openGovernance('ARCO')}
+                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-semibold text-indigo-200 transition cursor-pointer"
+                  >
+                    Derechos ARCO
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openGovernance('SECURITY')}
+                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-semibold text-slate-200 transition cursor-pointer"
+                  >
+                    Seguridad & IA Ética
+                  </button>
+                </div>
               </div>
               <div className="text-slate-400 space-y-1 pt-1">
                 <div className="flex items-center gap-1.5">
-                  <Mail className="w-3.5 h-3.5 text-emerald-400" /> contacto@dilora.ai
+                  <Mail className="w-3.5 h-3.5 text-emerald-400" /> contacto@dilora.ai · privacidad@dilora.ai
                 </div>
                 <div className="flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-indigo-400" /> Lima, Perú · Operación Latam & España
@@ -334,6 +410,12 @@ const MultiPageShell: React.FC = () => {
           </div>
         </div>
       </footer>
+
+      <TrustGovernanceModal
+        open={governanceOpen}
+        initialTab={governanceTab}
+        onClose={() => setGovernanceOpen(false)}
+      />
     </div>
   );
 };

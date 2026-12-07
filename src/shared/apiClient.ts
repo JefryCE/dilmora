@@ -33,13 +33,16 @@ function maskPhone(phone: string): string {
 
 function matchNearestBranch(districtZone: string, branches: string[]): string {
   const z = districtZone.toLowerCase();
-  if (z.includes('norte') || z.includes('independencia')) {
-    return branches.find((b) => b.toLowerCase().includes('independencia')) || branches[0] || 'Sede Independencia';
+  if (z.includes('norte') || z.includes('independencia') || z.includes('callao')) {
+    return branches.find((b) => b.toLowerCase().includes('independencia') || b.toLowerCase().includes('callao')) || branches[0] || 'Sede Norte / Callao';
   }
   if (z.includes('este') || z.includes('ate') || z.includes('sjl')) {
     return branches.find((b) => b.toLowerCase().includes('ate')) || branches[0] || 'Sede Ate';
   }
-  return branches.find((b) => b.toLowerCase().includes('miraflores')) || branches[0] || 'Sede Miraflores';
+  if (z.includes('provincia')) {
+    return branches.find((b) => b.toLowerCase().includes('provincia') || b.toLowerCase().includes('regional')) || 'Sede Regional Asignada';
+  }
+  return branches.find((b) => b.toLowerCase().includes('miraflores') || b.toLowerCase().includes('sur')) || branches[0] || 'Sede Miraflores / Sur';
 }
 
 export function sanitizeTranscriptBrowser(rawInput: string) {
@@ -111,6 +114,24 @@ export function getDefaultScriptForTemplate(roleTemplate: string): VacancyCustom
         'Mañana · 3:30 p. m.',
         'Jueves · 11:00 a. m.',
         'Viernes · 10:00 a. m.'
+      ]
+    };
+  }
+  if (roleTemplate === 'ATENCION_QSR') {
+    return {
+      case1Prompt:
+        'En plena hora de almuerzo con salón lleno, un motorizado de delivery exige llevarse una bolsa cuyo ticket aún no verificas contra la comanda.',
+      case2Prompt:
+        'Al cambio de turno notas que sobra un insumo cerrado sin anotar en la merma diaria y tu compañero sugiere no perder tiempo registrándolo.',
+      case3Prompt:
+        'Ocurre en simultáneo: (A) un cliente indica alergia alimentaria en counter, (B) piden limpiar una mesa vacía del fondo y (C) llegan empaques secos.',
+      openQuestion:
+        'Cuando hay fila en mostrador y pedidos acumulados en pantalla en fin de semana, ¿cómo mantienes rapidez y buen trato?',
+      interviewSlots: [
+        'Mañana · 10:00 a. m.',
+        'Mañana · 4:00 p. m.',
+        'Jueves · 10:30 a. m.',
+        'Viernes · 3:30 p. m.'
       ]
     };
   }
@@ -537,14 +558,16 @@ function saveState(state: StoredState) {
 
 function enrichVacancy(v: any) {
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://dilmora.vercel.app';
-  const applyUrl = `${origin}/demo?code=${encodeURIComponent(v.code)}`;
-  const whatsappShareText = `¡Hola! Te invitamos a postular a la vacante *${v.title}* en ${v.company_name} (${v.shift_label}). Completa tu entrevista rápida con nuestro asistente en 3 minutos ingresando a este enlace: ${applyUrl}`;
+  const applyUrl = `${origin}/postular?code=${encodeURIComponent(v.code)}`;
+  const demoUrl = `${origin}/demo?code=${encodeURIComponent(v.code)}`;
+  const whatsappShareText = `¡Hola! Te invitamos a postular a la vacante *${v.title}* en ${v.company_name} (${v.shift_label}). Completa tu entrevista rápida con nuestro asistente en 3 minutos ingresando a este enlace oficial: ${applyUrl}`;
   const emailShareSubject = `Invitación a proceso de selección: ${v.title} (${v.code})`;
   const emailShareBody = `Hola,\n\nTe invitamos a participar en el proceso de selección para el puesto de ${v.title} en ${v.company_name}.\n\n• Horario: ${v.shift_label}\n• Remuneración: ${v.salary_band}\n\nPara confirmar tu disponibilidad, resolver una breve entrevista interactiva y agendar tu cita presencial en menos de 4 minutos, ingresa al siguiente enlace directo:\n${applyUrl}\n\nAtentamente,\nEquipo de Gestión Humana`;
   return {
     ...v,
     customScript: v.customScript || getDefaultScriptForTemplate(v.role_template),
     applyUrl,
+    demoUrl,
     whatsappShareText,
     emailShareSubject,
     emailShareBody

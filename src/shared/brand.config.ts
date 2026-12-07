@@ -28,7 +28,17 @@ export const BRAND = {
       pricePen: 670,
       includedAssessments: 150,
       fairUsePrefilterCap: 750,
-      target: 'Medianas empresas (1 RUC · hasta 15 contrataciones/mes)'
+      unitCostPen: 'S/ 4.46',
+      usersIncluded: 'Hasta 2 reclutadores',
+      branchesIncluded: 'Hasta 3 sedes operativas',
+      slaLabel: 'Soporte corporativo en horario hábil',
+      target: 'Medianas empresas (1 RUC · hasta 15 contrataciones/mes)',
+      features: [
+        'Hasta 750 pre-filtros de turno y cercanía incluidos sin recargo',
+        'Enlaces ilimitados por WhatsApp, correo y bolsas de empleo ($0 costo por mensaje)',
+        'Guion conversacional editable, auto-agenda de citas y Guía STAR',
+        'Exportación estructurada Excel/CSV UTF-8 y Dossier PDF individual'
+      ]
     },
     {
       id: 'GROWTH',
@@ -37,8 +47,18 @@ export const BRAND = {
       pricePen: 1490,
       includedAssessments: 500,
       fairUsePrefilterCap: 2500,
+      unitCostPen: 'S/ 2.98',
+      usersIncluded: 'Hasta 8 usuarios (RR. HH. + Jefes de Tienda)',
+      branchesIncluded: 'Hasta 20 sedes / centros de distribución',
+      slaLabel: 'Onboarding asistido + Soporte prioritario < 4h',
       featured: true,
-      target: 'Cadenas de retail, operadores logísticos y BPO (1 RUC)'
+      target: 'Cadenas de retail, operadores logísticos, QSR y BPO (1 RUC)',
+      features: [
+        'Hasta 2,500 pre-filtros incluidos + Reserva de Talento activa 12 meses',
+        'Personalización total de horarios, turnos y guiones IA por convocatoria',
+        'Reporte Ejecutivo de Cohorte en PDF + Tablero Kanban y analítica por sede',
+        'Webhooks / conector estándar con Buk, Rankmi y hojas corporativas'
+      ]
     },
     {
       id: 'CORPORATE_RPO',
@@ -47,7 +67,17 @@ export const BRAND = {
       pricePen: 3340,
       includedAssessments: 1500,
       fairUsePrefilterCap: 7500,
-      target: 'Corporativos (+500 empleados) y Consultoras Multi-RUC'
+      unitCostPen: 'S/ 2.22',
+      usersIncluded: 'Usuarios ilimitados con roles RBAC y SSO',
+      branchesIncluded: 'Sedes ilimitadas + Operación Multi-RUC',
+      slaLabel: 'SLA 99.9% garantizado + Customer Success dedicado',
+      target: 'Corporativos (+500 empleados) y Consultoras Multi-RUC',
+      features: [
+        'Hasta 7,500 pre-filtros mensuales + campañas masivas estacionales',
+        'Gestión Multi-RUC / Marca empleadora por unidad de negocio o cliente',
+        'Integración API REST bidireccional (SAP SuccessFactors, Workday, Rex+)',
+        'Acuerdo DPA a medida, logs SHA-256 exportables y auditoría ARCO corporativa'
+      ]
     }
   ]
 } as const;

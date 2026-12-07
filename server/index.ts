@@ -58,8 +58,9 @@ export function createApp(customStore?: DualStoreInstance) {
       try {
         if (r.custom_script_json) customScript = JSON.parse(r.custom_script_json);
       } catch {}
-      const applyUrl = `${proto}://${host}/demo?code=${encodeURIComponent(r.code)}`;
-      const whatsappShareText = `¡Hola! Te invitamos a postular a la vacante *${r.title}* en ${r.company_name} (${r.shift_label}). Completa tu entrevista rápida con nuestro asistente en 3 minutos ingresando a este enlace: ${applyUrl}`;
+      const applyUrl = `${proto}://${host}/postular?code=${encodeURIComponent(r.code)}`;
+      const demoUrl = `${proto}://${host}/demo?code=${encodeURIComponent(r.code)}`;
+      const whatsappShareText = `¡Hola! Te invitamos a postular a la vacante *${r.title}* en ${r.company_name} (${r.shift_label}). Completa tu entrevista rápida con nuestro asistente en 3 minutos ingresando a este enlace oficial: ${applyUrl}`;
       const emailShareSubject = `Invitación a proceso de selección: ${r.title} (${r.code})`;
       const emailShareBody = `Hola,\n\nTe invitamos a participar en el proceso de selección para el puesto de ${r.title} en ${r.company_name}.\n\n• Horario: ${r.shift_label}\n• Remuneración: ${r.salary_band}\n\nPara confirmar tu disponibilidad, resolver una breve entrevista interactiva y agendar tu cita presencial en menos de 4 minutos, ingresa al siguiente enlace directo:\n${applyUrl}\n\nAtentamente,\nEquipo de Gestión Humana`;
       return {
@@ -67,6 +68,7 @@ export function createApp(customStore?: DualStoreInstance) {
         branches,
         customScript,
         applyUrl,
+        demoUrl,
         whatsappShareText,
         emailShareSubject,
         emailShareBody

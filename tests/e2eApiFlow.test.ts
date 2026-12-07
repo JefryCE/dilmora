@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createDualStore } from '../server/db/dualStore.js';
 import { createApp } from '../server/index.js';
-import { apiFetch } from '../src/shared/apiClient.js';
+import { apiFetch, getDefaultScriptForTemplate } from '../src/shared/apiClient.js';
 
 describe('DILORA AI — Flujo End-to-End API + Enlace Directo + Dashboard + Human Override + ARCO', () => {
   it('Completa el ciclo completo de un postulante y audita Ceguera de Modalidad y Supresión ARCO', async () => {
@@ -16,9 +16,10 @@ describe('DILORA AI — Flujo End-to-End API + Enlace Directo + Dashboard + Huma
       const vacRes = await fetch(`${base}/api/vacancies`).then((r) => r.json());
       expect(vacRes.ok).toBe(true);
       expect(vacRes.vacancies.length).toBeGreaterThanOrEqual(2);
-      expect(vacRes.vacancies[0].applyUrl).toContain('/demo?code=');
-      expect(vacRes.vacancies[0].whatsappShareText).toContain('http');
-      expect(vacRes.vacancies[0].emailShareBody).toContain('http');
+      expect(vacRes.vacancies[0].applyUrl).toContain('/postular?code=');
+      expect(vacRes.vacancies[0].demoUrl).toContain('/demo?code=');
+      expect(vacRes.vacancies[0].whatsappShareText).toContain('/postular?code=');
+      expect(vacRes.vacancies[0].emailShareBody).toContain('/postular?code=');
 
       // 2. Iniciar postulación en Modo Accesible Asistido
       const startRes = await fetch(`${base}/api/candidate/start`, {
@@ -153,6 +154,8 @@ describe('DILORA AI — Flujo End-to-End API + Enlace Directo + Dashboard + Huma
     expect(vacs.ok).toBe(true);
     expect(vacs.vacancies.length).toBeGreaterThanOrEqual(2);
     expect(vacs.vacancies[0].shift_label).toBeTruthy();
+    expect(vacs.vacancies[0].applyUrl).toContain('/postular?code=');
+    expect(getDefaultScriptForTemplate('ATENCION_QSR').case1Prompt).toContain('delivery');
 
     const start = await apiFetch('/api/candidate/start', {
       method: 'POST',

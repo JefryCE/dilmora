@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { CheckCircle2, Building2, Mail, Phone, ShieldCheck } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { CheckCircle2, Building2, Mail, Phone, ShieldCheck, Clock } from 'lucide-react';
 import {
   AmbientLightSectionBg,
   AmbientVideoBackdrop,
@@ -7,16 +7,33 @@ import {
   Tilt3DCard
 } from '../../components/MotionEffects';
 import { apiFetch } from '../../shared/apiClient';
+import { useRouter } from '../../router';
 
 export const ContactPage: React.FC = () => {
+  const { query } = useRouter();
   const [companyName, setCompanyName] = useState('');
   const [ruc, setRuc] = useState('');
   const [contactName, setContactName] = useState('');
   const [workEmail, setWorkEmail] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
   const [monthlyHires, setMonthlyHires] = useState('15 a 50 contrataciones/mes');
+  const [selectedPlanTag, setSelectedPlanTag] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const planParam = query.get('plan');
+    if (planParam === 'STARTER') {
+      setSelectedPlanTag('Plan Starter');
+      setMonthlyHires('Hasta 15 contrataciones/mes');
+    } else if (planParam === 'GROWTH') {
+      setSelectedPlanTag('Plan Growth');
+      setMonthlyHires('15 a 50 contrataciones/mes');
+    } else if (planParam === 'CORPORATE_RPO') {
+      setSelectedPlanTag('Plan Corporate / RPO');
+      setMonthlyHires('Más de 150 contrataciones/mes (Corporativo / RPO)');
+    }
+  }, [query]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,6 +99,15 @@ export const ContactPage: React.FC = () => {
                 <span className="text-slate-300">No solicitamos tarjeta de crédito para habilitar tu prueba piloto corporativa.</span>
               </div>
             </div>
+            <div className="flex items-start gap-3">
+              <Clock className="w-5 h-5 text-emerald-300 shrink-0 mt-0.5" />
+              <div>
+                <strong className="text-white block">Puesta en marcha en 3 pasos (&lt; 24 horas)</strong>
+                <span className="text-slate-300">
+                  1) Breve sesión de 15 min · 2) Configuramos tu turno, sedes y guion · 3) Envías el enlace y recibes citados.
+                </span>
+              </div>
+            </div>
             <div className="flex items-center gap-3 pt-2 text-xs text-slate-400">
               <Mail className="w-4 h-4" /> contacto@dilora.ai
               <span>•</span>
@@ -106,9 +132,16 @@ export const ContactPage: React.FC = () => {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4 text-xs sm:text-sm">
-                <h2 className="font-display font-bold text-xl text-[#0B192C] pb-1">
-                  Solicitar Demostración y Piloto Corporativo
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                  <h2 className="font-display font-bold text-xl text-[#0B192C]">
+                    Solicitar Demostración y Piloto Corporativo
+                  </h2>
+                  {selectedPlanTag && (
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-[#047857]">
+                      Interés: {selectedPlanTag}
+                    </span>
+                  )}
+                </div>
 
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
@@ -194,6 +227,9 @@ export const ContactPage: React.FC = () => {
                 >
                   {saving ? 'Enviando solicitud...' : 'Agendar Demo y Activar Piloto Gratis'}
                 </button>
+                <p className="text-[11px] text-slate-500 text-center leading-relaxed pt-1">
+                  Respuesta en menos de 4 horas hábiles. Tus datos corporativos se tratan exclusivamente para coordinar el piloto conforme a la Ley N.° 29733.
+                </p>
               </form>
             )}
           </Tilt3DCard>

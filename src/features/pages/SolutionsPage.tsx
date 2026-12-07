@@ -292,6 +292,9 @@ export const SolutionsPage: React.FC = () => {
                     );
                   })}
                 </svg>
+                <p className="text-[11px] text-slate-400 leading-relaxed pt-1 border-t border-white/10">
+                  * Curvas comparativas estimadas sobre benchmarks de rotación operativa en Latam (Retail, 3PL, QSR y BPO), incluyendo campañas estacionales masivas. Se audita directamente contra tu propia cohorte durante el piloto.
+                </p>
               </div>
             </div>
           </ScrollReveal>

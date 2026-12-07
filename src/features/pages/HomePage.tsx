@@ -57,7 +57,7 @@ export const HomePage: React.FC = () => {
             </h1>
 
             <p className="text-slate-200/95 text-base sm:text-lg leading-relaxed max-w-2xl">
-              Envía un <strong>enlace único por WhatsApp o correo</strong> y deja que nuestro asistente de IA filtre disponibilidad, evalúe casos reales del puesto, verifique documentos y agende entrevistas en <strong>menos de 4 minutos</strong>.
+              Envía un <strong>enlace único por WhatsApp, correo o bolsas de empleo</strong> y deja que nuestro asistente de IA filtre disponibilidad horaria, evalúe casos reales del puesto, verifique documentos y agende entrevistas en <strong>menos de 4 minutos</strong>.
             </p>
 
             <div className="flex flex-wrap gap-3.5 pt-2">
@@ -99,6 +99,9 @@ export const HomePage: React.FC = () => {
                 <div className="text-slate-300/85 mt-0.5">Ahorro en horas de filtrado</div>
               </div>
             </div>
+            <p className="text-[11px] text-slate-400/90 leading-relaxed">
+              * Indicadores proyectados sobre benchmarks de selección estructurada (SJT + Vista Previa Realista + geo-cercanía) en operaciones de Retail, Logística y QSR en Latam. Validación directa en tu piloto gratuito.
+            </p>
           </ScrollReveal>
 
           {/* Consola Interactiva de Perfiles + Radar Pentagonal SVG */}
@@ -247,7 +250,7 @@ export const HomePage: React.FC = () => {
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="text-[#00A878] font-bold">✓</span>
-                <span>Ubicación automática en tu sede más cercana + guía STAR lista para el entrevistador.</span>
+                <span>Ubicación automática en tu sede más cercana + guía STAR lista para el entrevistador, sin pedir foto ni CV extenso.</span>
               </li>
             </ul>
           </Tilt3DCard>

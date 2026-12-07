@@ -7,7 +7,9 @@ import {
   HelpCircle,
   ArrowRight,
   ChevronDown,
-  Building2
+  Building2,
+  ShieldCheck,
+  Database
 } from 'lucide-react';
 import { useRouter } from '../../router';
 import {
@@ -76,7 +78,15 @@ const FAQS = [
   },
   {
     q: '¿Cumple con la Ley de Protección de Datos Personales (Ley N.° 29733) y leyes de inclusión?',
-    a: 'Al 100%. Recoge autorización informada, separa los datos identificatorios en una bóveda cifrada, ofrece Modo Accesible equivalente y permite atender solicitudes ARCO en un clic.'
+    a: 'Al 100%. Recoge autorización informada con plazo diferenciado, separa los datos identificatorios en una bóveda cifrada AES-256, neutraliza datos sensibles en texto abierto y permite atender solicitudes ARCO en un clic.'
+  },
+  {
+    q: '¿Tengo que pagar recargos por mensajes de WhatsApp API o pedir permisos complejos a TI?',
+    a: 'No. DILORA funciona mediante enlaces inteligentes directos que abren en cualquier navegador móvil (< 250 KB de consumo) sin cobros por conversación de Meta ni instalaciones locales. En producción corporativa soporta SSO y roles RBAC por sede.'
+  },
+  {
+    q: '¿Se integra con mi ATS o sistema de planillas actual (Buk, Rankmi, SAP, Rex+, Excel)?',
+    a: 'Sí. Desde el Plan Starter exportas bases limpias en CSV/Excel UTF-8 y PDFs ejecutivos, y en los planes Growth y Corporate habilitamos Webhooks y API REST bidireccional hacia tu HRIS/ATS.'
   }
 ];
 
@@ -219,6 +229,55 @@ export const HowItWorksPage: React.FC = () => {
       <section className="max-w-6xl mx-auto px-4 sm:px-8">
         <ScrollReveal>
           <AITalentMatchingPipeline />
+        </ScrollReveal>
+      </section>
+
+      {/* RESPALDO CIENTÍFICO PSICOMÉTRICO + ECOSISTEMA HRIS/ATS */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-8 grid lg:grid-cols-2 gap-6">
+        <ScrollReveal>
+          <div className="h-full bg-white rounded-3xl border border-slate-200 p-7 space-y-3.5 shadow-2xs">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#047857] bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+              <ShieldCheck className="w-3.5 h-3.5" /> Rigor Científico · Cero Alucinaciones IA
+            </span>
+            <h3 className="font-display font-extrabold text-xl text-[#0B192C]">
+              Metodología SJT + RJP + BARS + Entrevista Estructurada STAR
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              No usamos chatbots improvisados que inventan preguntas. Combinamos los cuatro predictores con mayor validez en Psicología Organizacional: <strong>Juicio Situacional (SJT)</strong> con IDs opacos anti-copia, <strong>Vista Previa Realista del Puesto (RJP)</strong>, rúbrica conductual <strong>BARS</strong> con sanitización de datos sensibles y <strong>Pregunta Espejo STAR</strong> para el jefe de tienda.
+            </p>
+          </div>
+        </ScrollReveal>
+
+        <ScrollReveal delayMs={80}>
+          <div className="h-full bg-[#0B192C] text-white rounded-3xl border border-slate-800 p-7 space-y-4 shadow-lg">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-200 bg-white/10 border border-white/15 px-3 py-1 rounded-full">
+              <Database className="w-3.5 h-3.5 text-emerald-300" /> Interoperabilidad Enterprise & Zero-IT
+            </span>
+            <h3 className="font-display font-extrabold text-xl">
+              Conecta tus candidatos filtrados con tu ecosistema de RR. HH.
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              Arranca en minutos sin integrar servidores locales y sincroniza finalistas con las plataformas líderes en Perú y Latinoamérica:
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1 text-xs font-semibold">
+              {[
+                'Excel / CSV UTF-8',
+                'Buk',
+                'Rankmi',
+                'SAP SuccessFactors',
+                'Rex+',
+                'Workday',
+                'API REST & Webhooks'
+              ].map((sys) => (
+                <span
+                  key={sys}
+                  className="px-3 py-1.5 rounded-xl bg-white/8 border border-white/15 text-emerald-200"
+                >
+                  {sys}
+                </span>
+              ))}
+            </div>
+          </div>
         </ScrollReveal>
       </section>
 

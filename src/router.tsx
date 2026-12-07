@@ -7,6 +7,7 @@ export type RoutePath =
   | '/planes'
   | '/contacto'
   | '/demo'
+  | '/postular'
   | '/empresas';
 
 interface RouterContextValue {
@@ -22,6 +23,7 @@ const VALID_PATHS: RoutePath[] = [
   '/planes',
   '/contacto',
   '/demo',
+  '/postular',
   '/empresas'
 ];
 

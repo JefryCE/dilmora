@@ -47,6 +47,7 @@ import { openCandidateDossierPdf, openExecutiveCohortPdfReport } from '../../sha
 
 interface RecruiterDashboardProps {
   onLaunchCandidateForCode: (code: string) => void;
+  onLaunchDemoForCode?: (code: string) => void;
   onBackToWebsite?: () => void;
 }
 
@@ -54,6 +55,7 @@ type CrmSection = 'DASHBOARD' | 'PIPELINE' | 'CANDIDATES' | 'VACANCIES' | 'INTER
 
 export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
   onLaunchCandidateForCode,
+  onLaunchDemoForCode,
   onBackToWebsite
 }) => {
   const [vacancies, setVacancies] = useState<any[]>([]);
@@ -140,13 +142,14 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
     setShowNewVacancy(true);
   };
 
-  const handleTemplateSelectChange = (tpl: 'CAJA_ATENCION' | 'ALMACEN_PICKING') => {
-    setNewTemplate(tpl);
+  const handleTemplateSelectChange = (tpl: 'CAJA_ATENCION' | 'ALMACEN_PICKING' | 'ATENCION_QSR') => {
+    setNewTemplate(tpl === 'ALMACEN_PICKING' ? 'ALMACEN_PICKING' : 'CAJA_ATENCION');
     const def = getDefaultScriptForTemplate(tpl);
     setScriptCase1(def.case1Prompt);
     setScriptCase2(def.case2Prompt);
     setScriptCase3(def.case3Prompt);
     setScriptOpenQ(def.openQuestion);
+    setSlotsText(def.interviewSlots.join(', '));
   };
 
   const showToast = (msg: string) => {
@@ -774,6 +777,9 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                 <span className="hidden sm:inline font-mono-code text-[10px] text-slate-400">
                   Sincronizado {lastSync}
                 </span>
+                <span className="hidden xl:inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[10px] font-bold text-[#4F46E5] ml-1">
+                  Entorno Demo · Producción con SSO & RBAC
+                </span>
               </div>
               <h1 className="font-display font-extrabold text-lg sm:text-xl text-[#0B192C] truncate">
                 {sectionMeta[crmSection].title}
@@ -837,6 +843,29 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
             </button>
           </div>
         </header>
+
+        {/* Barra Rápida de Módulos para Móvil y Tablet (< 1024px) */}
+        <div className="lg:hidden bg-white border-b border-slate-200 px-3 py-2 flex items-center gap-1.5 overflow-x-auto">
+          {sidebarItems.map((item) => {
+            const Icon = item.icon;
+            const active = crmSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setCrmSection(item.id)}
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  active
+                    ? 'bg-[#0B192C] text-white'
+                    : 'bg-slate-100 text-slate-600 hover:text-[#0B192C]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
 
         {/* CONTENIDO DINÁMICO SEGÚN PÁGINA DEL CRM SELECCIONADA EN LA BARRA IZQUIERDA */}
         <div className="p-4 sm:p-7 space-y-6 flex-1 overflow-y-auto">
@@ -1615,7 +1644,7 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
             <div className="grid md:grid-cols-2 gap-4">
               {vacancies.map((v) => {
                 const linkUrl =
-                  v.applyUrl || `${window.location.origin}/demo?code=${encodeURIComponent(v.code)}`;
+                  v.applyUrl || `${window.location.origin}/postular?code=${encodeURIComponent(v.code)}`;
                 const candidateCountForVac = candidates.filter((c) => c.vacancyCode === v.code).length;
                 return (
                   <div
@@ -1652,8 +1681,17 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                           onClick={() => onLaunchCandidateForCode(v.code)}
                           className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-[#0B192C] cursor-pointer transition"
                         >
-                          Probar enlace <ExternalLink className="w-3.5 h-3.5" />
+                          Vista Postulante <ExternalLink className="w-3.5 h-3.5" />
                         </button>
+                        {onLaunchDemoForCode && (
+                          <button
+                            type="button"
+                            onClick={() => onLaunchDemoForCode(v.code)}
+                            className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-600 cursor-pointer transition"
+                          >
+                            Simulador
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -2165,18 +2203,43 @@ export const RecruiterDashboard: React.FC<RecruiterDashboardProps> = ({
                     <SlidersHorizontal className="w-4 h-4 text-[#00A878]" />
                     Editor del Guion Conversacional IA
                   </span>
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-slate-500 font-semibold">Base:</span>
-                    <select
-                      value={newTemplate}
-                      onChange={(e) => handleTemplateSelectChange(e.target.value as any)}
-                      className="rounded-xl border border-slate-300 px-2.5 py-1 text-xs font-semibold bg-white"
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="text-slate-500 font-semibold">Cargar plantilla base:</span>
+                    <button
+                      type="button"
+                      onClick={() => handleTemplateSelectChange('CAJA_ATENCION')}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                        newTemplate === 'CAJA_ATENCION'
+                          ? 'bg-[#0B192C] text-white border-[#0B192C]'
+                          : 'bg-white text-slate-700 border-slate-300'
+                      }`}
                     >
-                      <option value="CAJA_ATENCION">Caja, Tienda y Atención</option>
-                      <option value="ALMACEN_PICKING">Almacén, Picking y Despacho</option>
-                    </select>
+                      Caja y Tienda
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTemplateSelectChange('ALMACEN_PICKING')}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                        newTemplate === 'ALMACEN_PICKING'
+                          ? 'bg-[#0B192C] text-white border-[#0B192C]'
+                          : 'bg-white text-slate-700 border-slate-300'
+                      }`}
+                    >
+                      Almacén y Picking
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTemplateSelectChange('ATENCION_QSR')}
+                      className="px-2.5 py-1 rounded-lg border border-emerald-300 bg-white hover:bg-emerald-50 text-[11px] font-bold text-[#047857] cursor-pointer"
+                    >
+                      Atención / QSR / Counter
+                    </button>
                   </div>
                 </div>
+
+                <p className="text-[11px] text-slate-600 bg-white/80 rounded-xl px-3 py-2 border border-emerald-200/70">
+                  <strong>Guía de coherencia psicométrica (SJT):</strong> Al adaptar el enunciado a tu operación, mantén el foco conductual de cada caso (<em>1: Exactitud bajo prisa · 2: Integridad y registro · 3: Priorización ante simultaneidad</em>).
+                </p>
 
                 <div className="space-y-2.5 text-xs">
                   <div>
